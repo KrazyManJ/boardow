@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+        xmlns:pro="http://www.liquibase.org/xml/ns/pro"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd
+        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd
+        http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
+
+    <changeSet id="1" author="BoardowTeam">
+        <createTable tableName="category">
+            <column name="category_id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="category_name" type="varchar(255)"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="2" author="BoardowTeam">
+        <createTable tableName="board_game">
+            <column name="row_names" type="varchar(255)"/>
+            <column name="board_game_id" type="bigint">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="game_type" type="varchar(255)"/>
+            <column name="details_description" type="varchar(100000)"/>
+            <column name="details_image" type="varchar(100000)"/>
+
+            <column name="details_maxplayers" type="varchar(255)"/>
+            <column name="details_maxplaytime" type="varchar(255)"/>
+            <column name="details_minage" type="varchar(255)"/>
+            <column name="details_minplayers" type="varchar(255)"/>
+            <column name="details_minplaytime" type="varchar(255)"/>
+            <column name="details_name" type="varchar(100000)"/>
+            <column name="details_playingtime" type="varchar(255)"/>
+            <column name="details_thumbnail" type="varchar(100000)"/>
+            <column name="details_yearpublished" type="varchar(255)"/>
+
+            <column name="attributes_boardgameartist" type="varchar(100000)"/>
+            <column name="attributes_boardgamecategory" type="varchar(100000)"/>
+            <column name="attributes_boardgamecompilation" type="varchar(100000)"/>
+            <column name="attributes_boardgamedesigner" type="varchar(100000)"/>
+            <column name="attributes_boardgameexpansion" type="varchar(100000)"/>
+            <column name="attributes_boardgamefamily" type="varchar(100000)"/>
+            <column name="attributes_boardgameimplementation" type="varchar(100000)"/>
+            <column name="attributes_boardgameintegration" type="varchar(100000)"/>
+            <column name="attributes_boardgamemechanic" type="varchar(100000)"/>
+            <column name="attributes_boardgamepublisher" type="varchar(100000)"/>
+
+            <column name="attributes_total" type="varchar(255)"/>
+            <column name="stats_average" type="varchar(255)"/>
+            <column name="stats_averageweight" type="varchar(255)"/>
+            <column name="stats_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_abstracts_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_abstracts_pos" type="varchar(255)"/>
+            <column name="stats_family_cgs_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_cgs_pos" type="varchar(255)"/>
+            <column name="stats_family_childrensgames_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_childrensgames_pos" type="varchar(255)"/>
+            <column name="stats_family_familygames_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_familygames_pos" type="varchar(255)"/>
+            <column name="stats_family_partygames_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_partygames_pos" type="varchar(255)"/>
+            <column name="stats_family_strategygames_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_strategygames_pos" type="varchar(255)"/>
+            <column name="stats_family_thematic_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_thematic_pos" type="varchar(255)"/>
+            <column name="stats_family_wargames_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_wargames_pos" type="varchar(255)"/>
+            <column name="stats_median" type="varchar(255)"/>
+            <column name="stats_numcomments" type="varchar(255)"/>
+            <column name="stats_numweights" type="varchar(255)"/>
+            <column name="stats_owned" type="varchar(255)"/>
+            <column name="stats_stddev" type="varchar(255)"/>
+            <column name="stats_subtype_boardgame_bayesaverage" type="varchar(255)"/>
+            <column name="stats_subtype_boardgame_pos" type="varchar(255)"/>
+            <column name="stats_trading" type="varchar(255)"/>
+            <column name="stats_usersrated" type="varchar(255)"/>
+            <column name="stats_wanting" type="varchar(255)"/>
+            <column name="stats_wishing" type="varchar(255)"/>
+
+            <column name="polls_language_dependence" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_1" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_10" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_2" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_3" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_4" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_5" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_6" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_7" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_8" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_9" type="varchar(100000)"/>
+            <column name="polls_suggested_numplayers_over" type="varchar(100000)"/>
+            <column name="polls_suggested_playerage" type="varchar(100000)"/>
+            <column name="attributes_t_links_concat_2" type="varchar(100000)"/>
+
+            <column name="stats_family_amiga_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_amiga_pos" type="varchar(255)"/>
+            <column name="stats_family_arcade_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_arcade_pos" type="varchar(255)"/>
+            <column name="stats_family_atarist_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_atarist_pos" type="varchar(255)"/>
+            <column name="stats_family_commodore64_bayesaverage" type="varchar(255)"/>
+            <column name="stats_family_commodore64_pos" type="varchar(255)"/>
+            <column name="stats_subtype_rpgitem_bayesaverage" type="varchar(255)"/>
+            <column name="stats_subtype_rpgitem_pos" type="varchar(255)"/>
+            <column name="stats_subtype_videogame_bayesaverage" type="varchar(255)"/>
+            <column name="stats_subtype_videogame_pos" type="varchar(255)"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="3" author="BoardowTeam">
+        <createTable tableName="board_game_category">
+            <column name="board_game_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="category_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="board_game_category" columnNames="board_game_id, category_id" constraintName="pk_board_game_category"/>
+        <addForeignKeyConstraint baseTableName="board_game_category" baseColumnNames="board_game_id" constraintName="fk_bgc_board_game" referencedTableName="board_game" referencedColumnNames="board_game_id"/>
+        <addForeignKeyConstraint baseTableName="board_game_category" baseColumnNames="category_id" constraintName="fk_bgc_category" referencedTableName="category" referencedColumnNames="category_id"/>
+    </changeSet>
+
+    <changeSet id="4" author="BoardowTeam">
+        <createTable tableName="inventory_record">
+            <column name="record_id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="price_per_piece_per_day" type="decimal(10,2)"/>
+            <column name="quantity" type="int"/>
+            <column name="board_game_id" type="bigint"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="inventory_record" baseColumnNames="board_game_id" constraintName="fk_inventory_board_game" referencedTableName="board_game" referencedColumnNames="board_game_id"/>
+    </changeSet>
+
+    <changeSet id="5" author="BoardowTeam">
+        <createTable tableName="status">
+            <column name="status_id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="status_name" type="varchar(255)"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="6" author="BoardowTeam">
+        <createTable tableName="address">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="city" type="varchar(255)"/>
+            <column name="street" type="varchar(255)"/>
+            <column name="zip_code" type="int"/>
+            <column name="street_number" type="int"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="7" author="BoardowTeam">
+        <createTable tableName="user">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="keycloak_id" type="bigint"/>
+            <column name="preferred_name" type="varchar(255)"/>
+            <column name="first_name" type="varchar(255)"/>
+            <column name="last_name" type="varchar(255)"/>
+            <column name="email" type="varchar(255)"/>
+            <column name="phone_number" type="varchar(255)"/>
+            <column name="address_id" type="bigint"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="user" baseColumnNames="address_id" constraintName="fk_user_address" referencedTableName="address" referencedColumnNames="id"/>
+    </changeSet>
+
+    <changeSet id="8" author="BoardowTeam">
+        <createTable tableName="orders">
+            <column name="order_id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="date" type="datetime"/>
+            <column name="return_date" type="datetime"/>
+            <column name="status_id" type="bigint"/>
+            <column name="user_id" type="bigint"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="orders" baseColumnNames="status_id" constraintName="fk_orders_status" referencedTableName="status" referencedColumnNames="status_id"/>
+        <addForeignKeyConstraint baseTableName="orders" baseColumnNames="user_id" constraintName="fk_orders_user" referencedTableName="user" referencedColumnNames="id"/>
+    </changeSet>
+
+    <changeSet id="9" author="BoardowTeam">
+        <createTable tableName="board_game_order">
+            <column name="board_game_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="order_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="price_per_piece" type="decimal(10,2)"/>
+            <column name="quantity" type="int"/>
+        </createTable>
+        <addPrimaryKey tableName="board_game_order" columnNames="board_game_id, order_id" constraintName="pk_board_game_order"/>
+        <addForeignKeyConstraint baseTableName="board_game_order" baseColumnNames="board_game_id" constraintName="fk_bgo_board_game" referencedTableName="board_game" referencedColumnNames="board_game_id"/>
+        <addForeignKeyConstraint baseTableName="board_game_order" baseColumnNames="order_id" constraintName="fk_bgo_order" referencedTableName="orders" referencedColumnNames="order_id"/>
+    </changeSet>
+
+    <changeSet id="10" author="BoardowTeam">
+        <loadData tableName="board_game" file="db/changelog/data.csv" separator=",">
+        </loadData>
+    </changeSet>
+
+</databaseChangeLog>
