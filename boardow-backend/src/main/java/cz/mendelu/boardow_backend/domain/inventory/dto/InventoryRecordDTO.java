@@ -1,6 +1,7 @@
 package cz.mendelu.boardow_backend.domain.inventory.dto;
 
 import cz.mendelu.boardow_backend.domain.inventory.InventoryRecord;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -10,11 +11,21 @@ import java.math.BigDecimal;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+@Schema(description = "Inventory record response model")
 public class InventoryRecordDTO {
+    @Schema(description = "Unique inventory record identifier", example = "1")
     private Long id;
+
+    @Schema(description = "Quantity of items available", example = "10")
     private Integer quantity;
+
+    @Schema(description = "Price per day per piece", example = "2.50")
     private BigDecimal pricePerPiecePerDay;
+
+    @Schema(description = "Associated board game identifier", example = "5")
     private Long boardGameId;
+
+    @Schema(description = "Associated board game name", example = "Catan")
     private String boardGameName;
 
     public static InventoryRecordDTO fromEntity(InventoryRecord inventoryRecord) {
