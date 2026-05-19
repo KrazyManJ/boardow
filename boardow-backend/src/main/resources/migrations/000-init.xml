@@ -10,7 +10,7 @@
         http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
 
     <changeSet id="1" author="BoardowTeam">
-        <createTable tableName="board_game">
+        <createTable tableName="board_games">
             <column name="board_game_id" type="bigint">
                 <constraints primaryKey="true" nullable="false" />
             </column>
@@ -97,7 +97,7 @@
     </changeSet>
 
     <changeSet id="2" author="BoardowTeam">
-        <createTable tableName="inventory_record">
+        <createTable tableName="inventory_records">
             <column name="record_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />
             </column>
@@ -105,28 +105,28 @@
             <column name="quantity" type="int"/>
             <column name="board_game_id" type="bigint"/>
         </createTable>
-        <addForeignKeyConstraint baseTableName="inventory_record" baseColumnNames="board_game_id" constraintName="fk_inventory_board_game" referencedTableName="board_game" referencedColumnNames="board_game_id"/>
+        <addForeignKeyConstraint baseTableName="inventory_records" baseColumnNames="board_game_id" constraintName="fk_inventory_board_game" referencedTableName="board_games" referencedColumnNames="board_game_id"/>
     </changeSet>
 
     <changeSet id="3" author="BoardowTeam">
-        <createTable tableName="status">
+        <createTable tableName="statuses">
             <column name="status_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="status_name" type="varchar(255)"/>
         </createTable>
 
-        <insert tableName="status"><column name="status_name" value="created"/></insert>
-        <insert tableName="status"><column name="status_name" value="paid"/></insert>
-        <insert tableName="status"><column name="status_name" value="sent"/></insert>
-        <insert tableName="status"><column name="status_name" value="delivered"/></insert>
-        <insert tableName="status"><column name="status_name" value="cancelled"/></insert>
-        <insert tableName="status"><column name="status_name" value="returned"/></insert>
-        <insert tableName="status"><column name="status_name" value="overdue"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="created"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="paid"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="sent"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="delivered"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="cancelled"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="returned"/></insert>
+        <insert tableName="statuses"><column name="status_name" value="overdue"/></insert>
     </changeSet>
 
     <changeSet id="4" author="BoardowTeam">
-        <createTable tableName="address">
+        <createTable tableName="addresses">
             <column name="address_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />
             </column>
@@ -138,8 +138,8 @@
     </changeSet>
 
     <changeSet id="5" author="BoardowTeam">
-        <createTable tableName="user">
-            <column name="id" type="bigint" autoIncrement="true">
+        <createTable tableName="users">
+            <column name="user_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="keycloak_id" type="bigint"/>
@@ -152,7 +152,7 @@
             <column name="phone_number" type="varchar(255)"/>
             <column name="address_id" type="bigint"/>
         </createTable>
-        <addForeignKeyConstraint baseTableName="user" baseColumnNames="address_id" constraintName="fk_user_address" referencedTableName="address" referencedColumnNames="address_id"/>
+        <addForeignKeyConstraint baseTableName="users" baseColumnNames="address_id" constraintName="fk_user_address" referencedTableName="addresses" referencedColumnNames="address_id"/>
     </changeSet>
 
     <changeSet id="6" author="BoardowTeam">
@@ -165,12 +165,12 @@
             <column name="status_id" type="bigint"/>
             <column name="user_id" type="bigint"/>
         </createTable>
-        <addForeignKeyConstraint baseTableName="orders" baseColumnNames="status_id" constraintName="fk_orders_status" referencedTableName="status" referencedColumnNames="status_id"/>
-        <addForeignKeyConstraint baseTableName="orders" baseColumnNames="user_id" constraintName="fk_orders_user" referencedTableName="user" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="orders" baseColumnNames="status_id" constraintName="fk_orders_status" referencedTableName="statuses" referencedColumnNames="status_id"/>
+        <addForeignKeyConstraint baseTableName="orders" baseColumnNames="user_id" constraintName="fk_orders_user" referencedTableName="users" referencedColumnNames="user_id"/>
     </changeSet>
 
     <changeSet id="7" author="BoardowTeam">
-        <createTable tableName="board_game_order">
+        <createTable tableName="board_game_orders">
             <column name="board_game_id" type="bigint">
                 <constraints nullable="false"/>
             </column>
@@ -180,13 +180,13 @@
             <column name="price_per_piece" type="decimal(10,2)"/>
             <column name="quantity" type="int"/>
         </createTable>
-        <addPrimaryKey tableName="board_game_order" columnNames="board_game_id, order_id" constraintName="pk_board_game_order"/>
-        <addForeignKeyConstraint baseTableName="board_game_order" baseColumnNames="board_game_id" constraintName="fk_bgo_board_game" referencedTableName="board_game" referencedColumnNames="board_game_id"/>
-        <addForeignKeyConstraint baseTableName="board_game_order" baseColumnNames="order_id" constraintName="fk_bgo_order" referencedTableName="orders" referencedColumnNames="order_id"/>
+        <addPrimaryKey tableName="board_game_orders" columnNames="board_game_id, order_id" constraintName="pk_board_game_order"/>
+        <addForeignKeyConstraint baseTableName="board_game_orders" baseColumnNames="board_game_id" constraintName="fk_bgo_board_game" referencedTableName="board_games" referencedColumnNames="board_game_id"/>
+        <addForeignKeyConstraint baseTableName="board_game_orders" baseColumnNames="order_id" constraintName="fk_bgo_order" referencedTableName="orders" referencedColumnNames="order_id"/>
     </changeSet>
 
     <changeSet id="8" author="BoardowTeam">
-        <loadData tableName="board_game" file="db/changelog/data.csv" separator=",">
+        <loadData tableName="board_games" file="db/changelog/data.csv" separator=",">
             <column header="row_names" name="row_names" type="SKIP"/>
         </loadData>
     </changeSet>
