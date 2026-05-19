@@ -1,0 +1,21 @@
+### GET all games
+GET http://localhost:8081/games
+Accept: application/json
+
+### GET game by id
+GET http://localhost:8081/games/1
+Accept: application/json
+
+### POST create game
+POST http://localhost:8081/games
+Content-Type: application/json
+
+{
+  "name": "Smoke Test Game",
+  "thumbnail": "",
+  "description": "Created by smoke test",
+  "minPlayers": "1",
+  "maxPlayers": "4",
+  "playingTime": "30",
+  "yearPublished": "2026"
+}

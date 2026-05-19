@@ -36,7 +36,7 @@ services:
       retries: 5
 
   keycloak:
-    image: quay.io/keycloak/keycloak:latest
+    image: quay.io/keycloak/keycloak:26.6.1
     container_name: keycloak
     ports:
       - "8090:8080"
