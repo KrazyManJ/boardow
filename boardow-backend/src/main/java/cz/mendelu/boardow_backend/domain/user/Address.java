@@ -1,4 +1,4 @@
-package cz.mendelu.boardow_backend.domain.status;
+package cz.mendelu.boardow_backend.domain.user;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -10,17 +10,26 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "statuses")
+@Table(name = "addresses")
 @Data
 @NoArgsConstructor
-public class Status {
+public class Address {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "status_id")
+    @Column(name = "address_id")
     private Long id;
 
-    @Column(name = "status_name")
-    private String name;
+    @Column(name = "city")
+    private String city;
+
+    @Column(name = "street")
+    private String street;
+
+    @Column(name = "zip_code")
+    private Integer zipCode;
+
+    @Column(name = "street_number")
+    private Integer streetNumber;
 }
 

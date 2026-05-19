@@ -1,6 +1,5 @@
 package cz.mendelu.boardow_backend.domain.order;
 
-import cz.mendelu.boardow_backend.domain.status.Status;
 import cz.mendelu.boardow_backend.domain.user.UserAccount;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

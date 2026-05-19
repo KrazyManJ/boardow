@@ -1,6 +1,5 @@
 package cz.mendelu.boardow_backend.domain.user;
 
-import cz.mendelu.boardow_backend.domain.address.Address;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
