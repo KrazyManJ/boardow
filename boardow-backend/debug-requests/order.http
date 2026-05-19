@@ -1,0 +1,72 @@
+### Create order (valid - auth)
+POST http://localhost:8080/orders
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "returnDate": "2026-06-01T12:00:00",
+  "items": [
+    { "boardGameId": 1, "quantity": 1 },
+    { "boardGameId": 2, "quantity": 2 }
+  ]
+}
+
+### Create order (valid - debug, no auth)
+POST http://localhost:8080/orders
+Content-Type: application/json
+
+{
+  "returnDate": "2026-06-01T12:00:00",
+  "items": [
+    { "boardGameId": 1, "quantity": 1 }
+  ],
+  "username": "testuser"
+}
+
+### Create order (insufficient quantity)
+POST http://localhost:8080/orders
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "returnDate": "2026-06-01T12:00:00",
+  "items": [ { "boardGameId": 123, "quantity": 9999 } ]
+}
+
+### Get current user's orders
+GET http://localhost:8080/orders/me
+Authorization: Bearer <JWT_TOKEN>
+
+### Get order by id
+GET http://localhost:8080/orders/2
+Authorization: Bearer <JWT_TOKEN>
+
+### Get non-existing order by id
+GET http://localhost:8080/orders/99999
+Authorization: Bearer <JWT_TOKEN>
+
+### Update order status (valid)
+PUT http://localhost:8080/orders/2/status
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "statusId": 3
+}
+
+### Update order status (invalid status)
+PUT http://localhost:8080/orders/42/status
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "statusId": 9999
+}
+
+### List statuses
+GET http://localhost:8080/orders/statuses
+Authorization: Bearer <JWT_TOKEN>
+
+### List overdue orders
+GET http://localhost:8080/orders/overdue
+Authorization: Bearer <JWT_TOKEN>
