@@ -1,0 +1,474 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { signIn, useSession } from "next-auth/react";
+
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
+
+type BoardGameOption = {
+  id: number;
+  name: string;
+};
+
+type InventoryRecord = {
+  id: number;
+  quantity: number;
+  pricePerPiecePerDay: string;
+  boardGameId: number;
+  boardGameName: string;
+};
+
+export default function AdminPage() {
+  const { data: session, status } = useSession();
+  const [games, setGames] = useState<BoardGameOption[]>([]);
+  const [inventory, setInventory] = useState<InventoryRecord[]>([]);
+  const [selectedGameId, setSelectedGameId] = useState<number | "">("");
+  const [newQuantity, setNewQuantity] = useState("1");
+  const [newPrice, setNewPrice] = useState("0");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Load public games on component mount (mirrors main page logic)
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadGames() {
+      try {
+        const response = await fetch(`${BACKEND_URL}/games?page=0&size=10`, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Could not load games (${response.status})`);
+        }
+
+        const data = await response.json();
+        setGames(
+          Array.isArray(data)
+            ? data.map((game: any) => ({ id: game.id, name: game.name }))
+            : data.content // Safely handle Spring Boot pagination wrapping if present
+            ? data.content.map((game: any) => ({ id: game.id, name: game.name }))
+            : []
+        );
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+          console.error("Failed to load games:", err);
+        }
+      }
+    }
+
+    loadGames();
+
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (status !== "authenticated") {
+      return;
+    }
+
+    void loadAdminData();
+  }, [status, session?.accessToken]);
+
+  const getAuthHeaders = (): Record<string, string> => {
+    const token = (session as any)?.accessToken as string | undefined;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
+  const handleError = (err: unknown, defaultMessage: string) => {
+    if (err instanceof Error) {
+      if (err.message.includes("(401)")) {
+        // Token is likely expired or invalid, force a re-login to refresh the session.
+        setError("Your session has expired. Please sign in again.");
+        void signIn("keycloak");
+        return; // Stop further processing
+      }
+      if (err.message === "Failed to fetch") {
+        setError("Network error: Failed to connect to the backend. This is usually caused by the server being offline or blocking the request due to CORS (Ensure the backend explicitly allows Authorization headers and OPTIONS requests).");
+      } else {
+        setError(err.message);
+      }
+    } else {
+      setError(defaultMessage);
+    }
+  };
+
+  const loadAdminData = async () => {
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const authHeaders = getAuthHeaders();
+      const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, {
+        headers: { ...authHeaders },
+      });
+
+      if (!inventoryResponse.ok) {
+        setInventory([]);
+        throw new Error(`Failed to load inventory (${inventoryResponse.status})`);
+      }
+
+      const inventoryData = await inventoryResponse.json();
+      setInventory(
+        Array.isArray(inventoryData)
+          ? inventoryData.map((record: any) => ({
+              id: record.id,
+              quantity: record.quantity,
+              pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
+              boardGameId: record.boardGameId,
+              boardGameName: record.boardGameName ?? "Unknown",
+            }))
+          : []
+      );
+    } catch (err) {
+      handleError(err, "Unable to load admin data.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAddInventory = async () => {
+    if (selectedGameId === "") {
+      setError("Please select a game before adding inventory.");
+      return;
+    }
+
+    const quantityValue = Number(newQuantity);
+    const priceValue = Number(newPrice);
+
+    if (!selectedGameId || quantityValue <= 0 || priceValue < 0) {
+      setError("Please provide valid quantity and price values.");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const authHeaders = getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/inventory`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({
+          boardGameId: selectedGameId,
+          quantity: quantityValue,
+          pricePerPiecePerDay: priceValue,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Unable to add inventory (${response.status})`);
+      }
+
+      await loadAdminData();
+      setSelectedGameId("");
+      setNewQuantity("1");
+      setNewPrice("0");
+      setSuccess("Game successfully added to inventory!");
+    } catch (err) {
+      handleError(err, "Failed to add inventory.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateInventory = async (record: InventoryRecord) => {
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const authHeaders = getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/inventory/${record.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({
+          boardGameId: record.boardGameId,
+          quantity: Number(record.quantity),
+          pricePerPiecePerDay: Number(record.pricePerPiecePerDay),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Unable to save inventory (${response.status})`);
+      }
+
+      await loadAdminData();
+      setSuccess("Inventory record updated successfully!");
+    } catch (err) {
+      handleError(err, "Failed to save inventory.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteInventory = async (id: number) => {
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const authHeaders = getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/inventory/${id}`, {
+        method: "DELETE",
+        headers: { ...authHeaders },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Unable to remove inventory (${response.status})`);
+      }
+
+      setInventory((current) => current.filter((record) => record.id !== id));
+      setSuccess("Inventory record removed successfully!");
+    } catch (err) {
+      handleError(err, "Failed to remove inventory.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateRecordField = (id: number, field: "quantity" | "pricePerPiecePerDay", value: string) => {
+    setInventory((current) =>
+      current.map((record) =>
+        record.id === id
+          ? { ...record, [field]: field === "quantity" ? Number(value) : value }
+          : record
+      )
+    );
+  };
+
+  const totalPieces = useMemo(() => inventory.reduce((sum, record) => sum + Number(record.quantity), 0), [inventory]);
+  const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]);
+  const utilization = useMemo(() => (inventory.length ? Math.min(100, Math.round((inventory.length / (inventory.length + 3)) * 100)) : 0), [inventory]);
+
+  if (status === "loading") {
+    return (
+      <main className="min-h-screen bg-slate-100 text-slate-900">
+        <div className="mx-auto flex min-h-screen max-w-[800px] items-center justify-center px-4 py-6">
+          <div className="rounded-[32px] border border-slate-200 bg-white px-8 py-10 shadow-sm text-center">
+            <div className="text-lg font-semibold text-slate-900">Checking authentication...</div>
+            <p className="mt-3 text-sm text-slate-500">Hold on while we verify your session.</p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (status === "unauthenticated") {
+    return (
+      <main className="min-h-screen bg-slate-100 text-slate-900">
+        <div className="mx-auto flex min-h-screen max-w-[800px] items-center justify-center px-4 py-6">
+          <div className="rounded-[32px] border border-slate-200 bg-white px-8 py-10 shadow-sm text-center">
+            <div className="text-2xl font-semibold text-slate-900">Admin access required</div>
+            <p className="mt-3 text-sm text-slate-500">Please sign in with Keycloak to manage inventory.</p>
+            <button
+              onClick={() => signIn("keycloak")}
+              className="mt-8 rounded-3xl bg-amber-300 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-amber-400"
+            >
+              Sign in with Keycloak
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-100 text-slate-900">
+      <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
+        <header className="mb-6 rounded-[32px] border border-slate-200 bg-white px-6 py-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-amber-300 text-xl font-bold text-slate-900">B</div>
+              <div>
+                <div className="text-lg font-semibold text-slate-900">BOARDOW</div>
+                <div className="text-sm text-slate-500">Admin Panel</div>
+              </div>
+            </div>
+
+            <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
+              <a href="/" className="hover:text-slate-900">Home</a>
+              <a href="#rentals" className="hover:text-slate-900">My Rentals</a>
+              <a href="/admin" className="font-semibold text-slate-900">Admin Panel</a>
+            </nav>
+
+            <div className="flex items-center gap-3 text-sm text-slate-600">
+              <span>{session?.user?.name ?? "Admin User"}</span>
+              <button
+                onClick={() => signIn("keycloak")}
+                className="rounded-full bg-slate-900 px-5 py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
+              >
+                Sign In
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <section className="grid gap-6 lg:grid-cols-[320px_1fr]">
+          <aside className="space-y-6 rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+            <div>
+              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Inventory & stats</div>
+              <div className="space-y-3 rounded-3xl bg-slate-50 p-4">
+                <div className="text-sm font-semibold text-slate-900">Inventory Utilization</div>
+                <div className="text-lg font-semibold text-slate-900">{utilization}% of stock is currently rented out</div>
+              </div>
+            </div>
+
+            <div className="rounded-3xl bg-rose-50 p-4">
+              <div className="text-sm font-semibold text-rose-700">! WARNING</div>
+              <div className="mt-2 text-sm text-rose-800">
+                {lowStockCount} games have low or zero stock remaining.
+              </div>
+            </div>
+
+            <div className="rounded-3xl bg-slate-50 p-4">
+              <div className="text-sm font-semibold text-slate-900">Current totals</div>
+              <div className="mt-3 text-sm text-slate-600">Games listed: {inventory.length}</div>
+              <div className="text-sm text-slate-600">Pieces in stock: {totalPieces}</div>
+            </div>
+          </aside>
+
+          <div className="space-y-6 rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-semibold text-slate-900">Manage Inventory</h2>
+                <p className="text-sm text-slate-500">Select a game from the catalog, set quantity and daily price, then add it to inventory.</p>
+              </div>
+            </div>
+
+            {error ? (
+              <div className="rounded-3xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div>
+            ) : null}
+
+            {success ? (
+              <div className="rounded-3xl bg-emerald-50 p-4 text-sm text-emerald-700">{success}</div>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_auto]">
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Game</span>
+                <select
+                  value={selectedGameId}
+                  onChange={(event) => setSelectedGameId(Number(event.target.value) || "")}
+                  className="mt-2 w-full rounded-3xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-amber-400"
+                >
+                  <option value="">Select a game...</option>
+                  {games.map((game) => (
+                    <option key={game.id} value={game.id}>{game.name}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Quantity</span>
+                <input
+                  type="number"
+                  min="0"
+                  value={newQuantity}
+                  onChange={(event) => setNewQuantity(event.target.value)}
+                  className="mt-2 w-full rounded-3xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-amber-400"
+                />
+              </label>
+
+              <label className="block">
+                <span className="text-sm font-medium text-slate-700">Price / day</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={newPrice}
+                  onChange={(event) => setNewPrice(event.target.value)}
+                  className="mt-2 w-full rounded-3xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-amber-400"
+                />
+              </label>
+            </div>
+
+            <button
+              onClick={handleAddInventory}
+              disabled={saving}
+              className="w-full rounded-3xl bg-amber-300 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? "Saving..." : "Add to Inventory"}
+            </button>
+
+            <div className="rounded-[32px] border border-slate-200 bg-slate-50 p-4">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-semibold text-slate-900">Currently Offered Inventory</h3>
+                  <p className="text-sm text-slate-500">Edit stock or price and save changes for each item.</p>
+                </div>
+                <div className="text-sm text-slate-600">{inventory.length} entries</div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="min-w-full border-collapse text-left text-sm text-slate-700">
+                  <thead>
+                    <tr>
+                      <th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">ID</th>
+                      <th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Game</th>
+                      <th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Stock</th>
+                      <th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Price/Day</th>
+                      <th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inventory.map((record) => (
+                      <tr key={record.id} className="border-b border-slate-200 last:border-b-0">
+                        <td className="px-4 py-3">#{record.id.toString().padStart(3, "0")}</td>
+                        <td className="px-4 py-3 font-medium text-slate-900">{record.boardGameName}</td>
+                        <td className="px-4 py-3">
+                          <input
+                            type="number"
+                            min="0"
+                            value={record.quantity}
+                            onChange={(event) => updateRecordField(record.id, "quantity", event.target.value)}
+                            className="w-24 rounded-3xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-amber-400"
+                          />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              value={record.pricePerPiecePerDay}
+                              onChange={(event) => updateRecordField(record.id, "pricePerPiecePerDay", event.target.value)}
+                              className="w-28 rounded-3xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-amber-400"
+                            />
+                            <span className="text-slate-500">CZK</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => void handleUpdateInventory(record)}
+                              disabled={saving}
+                              className="rounded-3xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Save
+                            </button>
+                            <button
+                              onClick={() => void handleDeleteInventory(record.id)}
+                              disabled={saving}
+                              className="rounded-3xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-900 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

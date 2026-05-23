@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useFederatedLogout } from "@/hooks/useFederatedLogout";
 import { signIn, useSession } from "next-auth/react";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8080";
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
 
 type BoardGame = {
   id: number;
@@ -97,7 +97,7 @@ export default function Home() {
             <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
               <a href="#home" className="hover:text-slate-900">Home</a>
               <a href="#rentals" className="hover:text-slate-900">My Rentals</a>
-              <a href="#admin" className="hover:text-slate-900">Admin Panel</a>
+              <a href="/admin" className="hover:text-slate-900">Admin Panel</a>
             </nav>
 
             <div className="flex items-center gap-3">

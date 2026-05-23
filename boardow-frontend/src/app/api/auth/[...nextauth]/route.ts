@@ -9,6 +9,7 @@ export const authOptions: NextAuthOptions = {
             issuer: process.env.KEYCLOAK_ISSUER!,
         }),
     ],
+    secret: process.env.NEXTAUTH_SECRET,
     callbacks: {
         async jwt({ token, account }) {
             if (account) {
