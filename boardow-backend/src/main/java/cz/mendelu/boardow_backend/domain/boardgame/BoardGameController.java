@@ -17,6 +17,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
+@CrossOrigin(origins = "*")
 @Validated
 @RequestMapping("/games")
 @Tag(name = "Board Games", description = "Operations for board games")
@@ -38,8 +39,13 @@ public class BoardGameController {
                             content = @Content(array = @ArraySchema(schema = @Schema(implementation = BoardGameDTO.class))))
             }
     )
-    public List<BoardGameDTO> listGames() {
-        return boardGameService.listAll();
+    public List<BoardGameDTO> listGames(
+            @Parameter(description = "Page number (zero-based)", required = false, example = "0")
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @Parameter(description = "Number of games to return", required = false, example = "10")
+            @RequestParam(value = "size", defaultValue = "10") int size
+    ) {
+        return boardGameService.listPage(page, size);
     }
 
     @GetMapping("/{id}")

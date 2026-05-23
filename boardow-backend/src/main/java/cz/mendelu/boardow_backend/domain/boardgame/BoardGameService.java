@@ -1,6 +1,8 @@
 package cz.mendelu.boardow_backend.domain.boardgame;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.crossstore.ChangeSetPersister.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,11 @@ public class BoardGameService {
                 .stream()
                 .map(BoardGameDTO::fromEntity)
                 .toList();
+    }
+
+    public List<BoardGameDTO> listPage(int page, int size) {
+        Page<BoardGame> boardGamePage = boardGameRepository.findAll(PageRequest.of(page, size));
+        return boardGamePage.map(BoardGameDTO::fromEntity).toList();
     }
 
     public BoardGameDTO getById(Long id) {
