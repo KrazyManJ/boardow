@@ -18,6 +18,19 @@ type BoardGame = {
   averageRating?: string;
 };
 
+type InventoryItem = {
+  id: number; // This is the inventory record's ID
+  quantity: number;
+  pricePerPiecePerDay: number;
+  boardGameId: number;
+};
+
+type InventoryCardData = BoardGame & {
+  inventoryId: number;
+  quantity: number;
+  pricePerPiecePerDay: number;
+};
+
 const trendingItems = [
   { rank: 1, name: "Gloomhaven", rented: 42 },
   { rank: 2, name: "Wingspan", rented: 38 },
@@ -29,28 +42,60 @@ const placeholderFilters = ["Strategy", "Party", "Family", "Cooperative", "Card 
 export default function Home() {
   const { data: session } = useSession();
   const signOut = useFederatedLogout();
-  const [games, setGames] = useState<BoardGame[]>([]);
+  const [inventoryCards, setInventoryCards] = useState<InventoryCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadGames() {
+    async function loadData() {
       setLoading(true);
       setError(null);
 
       try {
-        const response = await fetch(`${BACKEND_URL}/games?page=0&size=10`, {
-          signal: controller.signal,
-        });
+        // 1. Fetch all inventory items
+        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, { signal: controller.signal });
+        if (!inventoryResponse.ok) {
+          throw new Error(`Could not load inventory (${inventoryResponse.status})`);
+        }
+        const inventoryData = await inventoryResponse.json();
+        const allInventory: InventoryItem[] = Array.isArray(inventoryData) ? inventoryData : inventoryData.content || [];
 
-        if (!response.ok) {
-          throw new Error(`Could not load games (${response.status})`);
+        if (allInventory.length === 0) {
+          setInventoryCards([]);
+          setLoading(false);
+          return;
         }
 
-        const data: BoardGame[] = await response.json();
-        setGames(data);
+        // 2. For each inventory item, create a promise to fetch its game details.
+        // This is an N+1 query pattern, which can be slow for large inventories.
+        // A better backend would support fetching multiple games by ID in one request.
+        const gameDetailPromises = allInventory.map((item) =>
+          fetch(`${BACKEND_URL}/games/${item.boardGameId}`, { signal: controller.signal })
+            .then((res) => {
+              if (!res.ok) {
+                console.error(`Failed to fetch game ${item.boardGameId}: ${res.status}`);
+                return null; // Return null for failed requests to not break the whole page
+              }
+              return res.json();
+            })
+            .then((gameData) => (gameData ? { ...gameData, inventoryData: item } : null))
+        );
+
+        const resolvedItems = await Promise.all(gameDetailPromises);
+
+        // 3. Filter out failed fetches and map to the final card structure
+        const mergedCards = resolvedItems
+          .filter((item): item is BoardGame & { inventoryData: InventoryItem } => item !== null)
+          .map((resolved) => ({
+            ...resolved,
+            inventoryId: resolved.inventoryData.id,
+            quantity: resolved.inventoryData.quantity,
+            pricePerPiecePerDay: resolved.inventoryData.pricePerPiecePerDay,
+          }));
+
+        setInventoryCards(mergedCards);
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           setError(err instanceof Error ? err.message : "Unknown error");
@@ -60,26 +105,10 @@ export default function Home() {
       }
     }
 
-    loadGames();
+    loadData();
 
     return () => controller.abort();
   }, []);
-
-  const inventoryCards = games.length
-    ? games.slice(0, 6).map((game, index) => ({
-        ...game,
-        price: `${45 + index * 10} CZK / day`,
-        stock: (index % 4) + 1,
-        status: index % 4 === 2 ? "OUT OF STOCK" : "RENT GAME",
-      }))
-    : [
-        { id: 1, name: "Ticket to Ride", price: "50 CZK / day", stock: 3, status: "RENT GAME" },
-        { id: 2, name: "Scythe", price: "80 CZK / day", stock: 1, status: "RENT GAME" },
-        { id: 3, name: "Root", price: "70 CZK / day", stock: 5, status: "RENT GAME" },
-        { id: 4, name: "Azul", price: "45 CZK / day", stock: 2, status: "RENT GAME" },
-        { id: 5, name: "Terraforming M.", price: "60 CZK / day", stock: 0, status: "OUT OF STOCK" },
-        { id: 6, name: "Brass", price: "90 CZK / day", stock: 2, status: "RENT GAME" },
-      ];
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
@@ -126,7 +155,7 @@ export default function Home() {
               <p className="text-sm text-slate-500">Top rented statistics and the board games people love right now.</p>
             </div>
             <div className="rounded-full bg-slate-100 px-4 py-2 text-sm text-slate-600">
-              {!loading ? `${games.length} games available` : "Loading inventory..."}
+              {!loading ? `${inventoryCards.length} games available` : "Loading inventory..."}
             </div>
           </div>
 
@@ -187,23 +216,23 @@ export default function Home() {
               <div className="rounded-3xl bg-rose-50 p-6 text-sm text-rose-700">{error}</div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {inventoryCards.map((card) => (
-                  <div key={card.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
+                {inventoryCards.slice(0, 6).map((card) => (
+                  <div key={card.inventoryId} className="rounded-3xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
                     <div className="h-40 rounded-3xl bg-slate-200" />
                     <div className="mt-4 space-y-2">
                       <div className="text-lg font-semibold text-slate-900">{card.name}</div>
-                      <div className="text-sm text-slate-600">{card.price}</div>
-                      <div className="text-sm text-slate-500">In Stock: {card.stock}</div>
+                      <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
+                      <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
                     </div>
                     <button
                       className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
-                        card.status === "OUT OF STOCK"
+                        card.quantity === 0
                           ? "border border-slate-300 bg-white text-slate-400"
                           : "bg-amber-300 text-slate-900 hover:bg-amber-400"
                       }`}
-                      disabled={card.status === "OUT OF STOCK"}
+                      disabled={card.quantity === 0}
                     >
-                      {card.status}
+                      {card.quantity > 0 ? "RENT GAME" : "OUT OF STOCK"}
                     </button>
                   </div>
                 ))}
