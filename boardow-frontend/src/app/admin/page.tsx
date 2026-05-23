@@ -80,10 +80,9 @@ export default function AdminPage() {
   const handleError = (err: unknown, defaultMessage: string) => {
     if (err instanceof Error) {
       if (err.message.includes("(401)")) {
-        // Token is likely expired or invalid, force a re-login to refresh the session.
         setError("Your session has expired. Please sign in again.");
         void signIn("keycloak");
-        return; // Stop further processing
+        return; 
       }
       if (err.message === "Failed to fetch") {
         setError("Network error: Failed to connect to the backend. This is usually caused by the server being offline or blocking the request due to CORS (Ensure the backend explicitly allows Authorization headers and OPTIONS requests).");
