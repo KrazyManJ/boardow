@@ -1,0 +1,28 @@
+### List all inventory records
+GET http://localhost:8081/inventory
+
+### Get inventory record by id
+GET http://localhost:8081/inventory/1
+
+### Create inventory record
+POST http://localhost:8081/inventory
+Content-Type: application/json
+
+{
+  "quantity": 10,
+  "pricePerPiecePerDay": 2.50,
+  "boardGameId": 1
+}
+
+### Update inventory record
+PUT http://localhost:8081/inventory/1
+Content-Type: application/json
+
+{
+  "quantity": 12,
+  "pricePerPiecePerDay": 3.00,
+  "boardGameId": 1
+}
+
+### Delete inventory record
+DELETE http://localhost:8081/inventory/1

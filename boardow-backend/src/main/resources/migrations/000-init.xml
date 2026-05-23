@@ -11,7 +11,7 @@
 
     <changeSet id="1" author="BoardowTeam">
         <createTable tableName="board_games">
-            <column name="board_game_id" type="bigint">
+            <column name="board_game_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="game_type" type="varchar(255)"/>
@@ -190,5 +190,13 @@
             <column header="row_names" name="row_names" type="SKIP"/>
         </loadData>
     </changeSet>
-
+    <changeSet id="9" author="BoardowTeam">
+        <sql dbms="postgresql">
+            SELECT setval(
+                           pg_get_serial_sequence('board_games', 'board_game_id'),
+                           coalesce(max(board_game_id), 0) + 1,
+                           false
+                   ) FROM board_games;
+        </sql>
+    </changeSet>
 </databaseChangeLog>

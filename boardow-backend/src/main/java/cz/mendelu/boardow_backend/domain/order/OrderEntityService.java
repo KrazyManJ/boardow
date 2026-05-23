@@ -67,14 +67,24 @@ public class OrderEntityService {
         InventoryRecord inv = inventoryRecordRepository.findByBoardGame_Id(boardGameId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "No inventory for board game " + boardGameId));
-        if (inv.getQuantity() < qty) {
+
+        int borrowedQuantity = calculateBorrowedQuantity(boardGameId);
+        int availableQuantity = inv.getQuantity() - borrowedQuantity;
+
+        if (availableQuantity < qty) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Insufficient quantity for board game " + boardGameId);
+                    "Insufficient availability for board game " + boardGameId +
+                    ". Available: " + availableQuantity + ", Requested: " + qty);
         }
-        inv.setQuantity(inv.getQuantity() - qty);
-        inventoryRecordRepository.save(inv);
 
         saveBoardGameOrder(order, inv, qty);
+    }
+
+    private int calculateBorrowedQuantity(Long boardGameId) {
+        return boardGameOrderRepository.findUnreturnedOrdersByBoardGameId(boardGameId)
+                .stream()
+                .mapToInt(BoardGameOrder::getQuantity)
+                .sum();
     }
 
     private void saveBoardGameOrder(OrderEntity order, InventoryRecord inv, Integer qty) {
@@ -121,4 +131,3 @@ public class OrderEntityService {
     }
 
 }
-
