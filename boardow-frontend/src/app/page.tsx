@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useCart } from "@/components/providers/CartProvider";
 import { useFederatedLogout } from "@/hooks/useFederatedLogout";
 import { signIn, useSession } from "next-auth/react";
 
@@ -42,6 +43,7 @@ const placeholderFilters = ["Strategy", "Party", "Family", "Cooperative", "Card 
 export default function Home() {
   const { data: session } = useSession();
   const signOut = useFederatedLogout();
+  const { addItem, items: cartItems } = useCart();
   const [inventoryCards, setInventoryCards] = useState<InventoryCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,41 +97,6 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
       <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-        <header className="rounded-[32px] border border-slate-200 bg-white px-6 py-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-3xl bg-amber-300 text-xl font-bold text-slate-900">B</div>
-              <div>
-                <div className="text-lg font-semibold text-slate-900">BOARDOW</div>
-                <div className="text-sm text-slate-500">Board game rentals</div>
-              </div>
-            </div>
-
-            <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-600">
-              <a href="#home" className="hover:text-slate-900">Home</a>
-              <a href="#rentals" className="hover:text-slate-900">My Rentals</a>
-              <a href="/admin" className="hover:text-slate-900">Admin Panel</a>
-            </nav>
-
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => signIn("keycloak")}
-                className="rounded-full bg-slate-900 px-5 py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
-              >
-                Login / OAuth
-              </button>
-              {session && (
-                <button
-                  onClick={() => signOut()}
-                  className="rounded-full border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-900 transition hover:bg-slate-50"
-                >
-                  Logout
-                </button>
-              )}
-            </div>
-          </div>
-        </header>
-
         <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <div>
@@ -206,16 +173,30 @@ export default function Home() {
                       <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
                       <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
                     </div>
-                    <button
-                      className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
-                        card.quantity === 0
-                          ? "border border-slate-300 bg-white text-slate-400"
-                          : "bg-amber-300 text-slate-900 hover:bg-amber-400"
-                      }`}
-                      disabled={card.quantity === 0}
-                    >
-                      {card.quantity > 0 ? "RENT GAME" : "OUT OF STOCK"}
-                    </button>
+                        {(() => {
+                          const inCart = cartItems.find((ci) => ci.inventoryId === card.inventoryId);
+                          const inCartQty = inCart ? inCart.quantity : 0;
+                          const atMax = inCartQty >= card.quantity;
+                          return (
+                            <button
+                              onClick={() => {
+                                const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: card.quantity });
+                                if (!ok) {
+                                  // brief visual feedback: alert (could be improved to toast)
+                                  alert("Cannot add more than available stock.");
+                                }
+                              }}
+                              className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
+                                card.quantity === 0 || atMax
+                                  ? "border border-slate-300 bg-white text-slate-400"
+                                  : "bg-amber-300 text-slate-900 hover:bg-amber-400"
+                              }`}
+                              disabled={card.quantity === 0 || atMax}
+                            >
+                              {card.quantity === 0 ? "OUT OF STOCK" : atMax ? "MAX IN CART" : "Add to cart"}
+                            </button>
+                          );
+                        })()}
                   </div>
                 ))}
               </div>

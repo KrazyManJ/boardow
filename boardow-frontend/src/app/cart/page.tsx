@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { useCart } from "@/components/providers/CartProvider";
+
+function formatDate(d: Date) {
+  return d.toISOString().slice(0, 10);
+}
+
+export default function CartPage() {
+  const { items, removeItem, updateQuantity } = useCart();
+
+  // pickup is always today + 3 days
+  const defaultPickupDate = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 3);
+    return formatDate(d);
+  }, []);
+
+  const [pickup] = useState<string>(defaultPickupDate);
+  const { returnDate, setReturnDate } = useCart();
+  const ret = returnDate ?? "";
+
+  const minReturn = useMemo(() => {
+    const p = new Date(pickup);
+    p.setDate(p.getDate() + 3); // must be at least 3 days after pickup
+    return formatDate(p);
+  }, [pickup]);
+
+  const days = useMemo(() => {
+    if (!ret) return 0;
+    const diff = Math.ceil((new Date(ret).getTime() - new Date(pickup).getTime()) / (1000 * 60 * 60 * 24));
+    return Math.max(3, diff > 0 ? diff : 3);
+  }, [pickup, ret]);
+
+  const total = useMemo(() => {
+    return items.reduce((sum, it) => {
+      const price = Number(it.pricePerPiecePerDay ?? 0);
+      return sum + it.quantity * price * (days || 3);
+    }, 0);
+  }, [items, days]);
+
+  return (
+    <main className="min-h-screen bg-slate-100 text-slate-900">
+      <div className="mx-auto max-w-[1100px] px-4 py-8">
+        <Link href="/" className="text-sm text-slate-600">&lt;&lt; Continue Shopping</Link>
+
+        <h1 className="mt-4 text-2xl font-semibold">YOUR RENTAL CART</h1>
+
+        <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+          <div className="text-lg font-semibold">1. SELECT RENTAL DATES</div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label>
+              <div className="text-sm text-slate-700">Pickup Date</div>
+              <input type="date" value={pickup} readOnly className="mt-1 w-full rounded-3xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800" />
+            </label>
+            <label>
+              <div className="text-sm text-slate-700">Return Date</div>
+                    <input type="date" value={ret} min={minReturn} onChange={(e) => setReturnDate(e.target.value)} className="mt-1 w-full rounded-3xl border border-slate-200 px-3 py-2 text-sm text-slate-800" />
+            </label>
+            <div className="flex items-end text-sm text-slate-700">Duration: {ret ? `${days} Days` : "Select return date"}</div>
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+          <div className="text-lg font-semibold">2. REVIEW GAMES</div>
+          <div className="mt-4 space-y-4">
+            {items.length === 0 && <div className="text-sm text-slate-600">Your cart is empty.</div>}
+            {items.map((it) => {
+              const price = Number(it.pricePerPiecePerDay ?? 0);
+              const subtotal = it.quantity * price * (days || 3);
+              return (
+                <div key={it.inventoryId} className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                  <div className="flex items-center gap-4">
+                    <div className="text-sm font-semibold text-slate-900">{it.name}</div>
+                    <div className="text-sm text-slate-600">{price} CZK / day</div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <input type="number" min={0} max={it.maxStock ?? undefined} value={it.quantity} onChange={(e) => updateQuantity(it.inventoryId, Number(e.target.value))} className="w-20 rounded-3xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800" />
+                    <div className="text-sm text-slate-700">{subtotal} CZK</div>
+                    <button aria-label={`Remove ${it.name}`} onClick={() => removeItem(it.inventoryId)} className="ml-2 rounded-full bg-rose-50 px-3 py-1 text-sm font-semibold text-rose-700">✕</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+          <div className="text-lg font-semibold">3. DELIVERY DETAILS</div>
+          <div className="mt-3 text-sm text-slate-700">Ship to: John Doe, Main St 1, 12000 Prague <button className="ml-3 text-sm text-amber-600">Edit Address in Profile</button></div>
+        </section>
+
+        <div className="mt-6 flex justify-end">
+          <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-sm">
+            <div className="text-sm text-slate-600">TOTAL DUE</div>
+            <div className="mt-2 text-2xl font-semibold">{total} CZK</div>
+            <button onClick={() => { /* client-only for now */ }} className="mt-4 w-full rounded-3xl bg-amber-300 px-4 py-3 font-semibold">CONFIRM RENTAL</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
