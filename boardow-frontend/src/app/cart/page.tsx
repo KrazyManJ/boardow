@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { useCart } from "@/components/providers/CartProvider";
 
 function formatDate(d: Date) {
@@ -12,6 +13,7 @@ function formatDate(d: Date) {
 export default function CartPage() {
   const { items, removeItem, updateQuantity } = useCart();
   const { data: session, status } = useSession();
+  const router = useRouter();
 
   const [addrStreet, setAddrStreet] = useState("");
   const [addrBuilding, setAddrBuilding] = useState("");
@@ -80,6 +82,55 @@ export default function CartPage() {
       return sum + it.quantity * price * (days || 3);
     }, 0);
   }, [items, days]);
+
+  const { clear } = useCart();
+  const [submitting, setSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+
+  const confirmRental = async () => {
+    setOrderError(null);
+    if (!ret) {
+      setOrderError("Please select a return date.");
+      return;
+    }
+    if (items.length === 0) {
+      setOrderError("Cart is empty.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
+      const maybeAccess = (session as any)?.accessToken as string | undefined;
+      const maybeId = (session as any)?.idToken as string | undefined;
+      const body = {
+        returnDate: ret,
+        items: items.map((it) => ({ boardGameId: it.boardGameId, quantity: it.quantity })),
+      };
+
+      const baseHeaders: Record<string, string> = { "Content-Type": "application/json" };
+
+      let res: Response | null = null;
+      if (maybeAccess) {
+        res = await fetch(`${BACKEND_URL}/orders`, { method: "POST", headers: { ...baseHeaders, Authorization: `Bearer ${maybeAccess}` }, body: JSON.stringify(body) });
+      }
+      if ((!res || res.status === 401) && maybeId) {
+        res = await fetch(`${BACKEND_URL}/orders`, { method: "POST", headers: { ...baseHeaders, Authorization: `Bearer ${maybeId}` }, body: JSON.stringify(body) });
+      }
+      if (!res || res.status === 401) {
+        res = await fetch(`${BACKEND_URL}/orders`, { method: "POST", headers: baseHeaders, body: JSON.stringify(body), credentials: "include" });
+      }
+
+      if (!res.ok) throw new Error(`Could not create order (${res.status})`);
+
+      // success
+      clear();
+      router.push("/");
+    } catch (err: any) {
+      setOrderError(err?.message ?? String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
@@ -154,7 +205,8 @@ export default function CartPage() {
           <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-sm">
             <div className="text-sm text-slate-600">TOTAL DUE</div>
             <div className="mt-2 text-2xl font-semibold">{total} CZK</div>
-            <button onClick={() => { /* client-only for now */ }} disabled={!addrStreet || !addrBuilding || !addrCity || !addrZip} className={`mt-4 w-full rounded-3xl px-4 py-3 font-semibold ${(!addrStreet || !addrBuilding || !addrCity || !addrZip) ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-amber-300'}`}>CONFIRM RENTAL</button>
+            {orderError && <div className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{orderError}</div>}
+            <button onClick={confirmRental} disabled={submitting || !addrStreet || !addrBuilding || !addrCity || !addrZip} className={`mt-4 w-full rounded-3xl px-4 py-3 font-semibold ${submitting || !addrStreet || !addrBuilding || !addrCity || !addrZip ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-amber-300'}`}>{submitting ? 'Processing…' : 'CONFIRM RENTAL'}</button>
           </div>
         </div>
       </div>

@@ -8,7 +8,7 @@ import org.springframework.data.repository.PagingAndSortingRepository;
 
 public interface InventoryRecordRepository extends ListCrudRepository<InventoryRecord, Long>, PagingAndSortingRepository<InventoryRecord, Long> {
 
-	Optional<InventoryRecord> findByBoardGame_Id(Long boardGameId);
+	Optional<InventoryRecord> findFirstByBoardGame_Id(Long boardGameId);
 
 	Page<InventoryRecord> findAll(Pageable pageable);
 

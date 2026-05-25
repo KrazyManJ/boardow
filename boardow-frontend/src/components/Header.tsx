@@ -26,7 +26,7 @@ export default function Header() {
           <Link href="/" className="text-xl font-bold text-slate-900">BOARDOW</Link>
           <nav className="flex items-center gap-4 text-sm text-slate-600">
             <Link href="/">Home</Link>
-            <Link href="/rentals">My Rentals</Link>
+            <Link href="/my-rentals">My Rentals</Link>
             <Link href="/admin">Admin Panel</Link>
           </nav>
         </div>

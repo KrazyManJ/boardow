@@ -15,11 +15,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 @Transactional
 @RequiredArgsConstructor
 public class OrderEntityService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderEntityService.class);
 
     private final OrderEntityRepository orderEntityRepository;
     private final StatusRepository statusRepository;
@@ -28,16 +32,26 @@ public class OrderEntityService {
     private final UserAccountRepository userAccountRepository;
 
     public CreateOrderResponse createOrder(CreateOrderRequest request, String username) {
-        UserAccount user = findUserByUsername(username);
-        Status createdStatus = getStatusByName("created");
+        log.info("Creating order for user {} with {} items, returnDate={}", username, request.getItems() == null ? 0 : request.getItems().size(), request.getReturnDate());
+        try {
+            UserAccount user = findUserByUsername(username);
+            Status createdStatus = getStatusByName("created");
 
-        OrderEntity order = buildAndSaveOrder(request, user, createdStatus);
+            OrderEntity order = buildAndSaveOrder(request, user, createdStatus);
 
-        for (var item : request.getItems()) {
-            processOrderItem(order, item.getBoardGameId(), item.getQuantity());
+            if (request.getItems() != null) {
+                for (var item : request.getItems()) {
+                    log.info("Processing order item: boardGameId={}, qty={}", item.getBoardGameId(), item.getQuantity());
+                    processOrderItem(order, item.getBoardGameId(), item.getQuantity());
+                }
+            }
+
+            log.info("Order created with id={}", order.getId());
+            return new CreateOrderResponse(order.getId());
+        } catch (Exception ex) {
+            log.error("Failed to create order for user {}", username, ex);
+            throw ex;
         }
-
-        return new CreateOrderResponse(order.getId());
     }
 
     private UserAccount findUserByUsername(String username) {
@@ -56,7 +70,15 @@ public class OrderEntityService {
         OrderEntity order = new OrderEntity();
         order.setDate(LocalDateTime.now());
         if (request.getReturnDate() != null) {
-            order.setReturnDate(LocalDateTime.parse(request.getReturnDate()));
+            try {
+                order.setReturnDate(LocalDateTime.parse(request.getReturnDate()));
+            } catch (Exception ex) {
+                try {
+                    java.time.LocalDate d = java.time.LocalDate.parse(request.getReturnDate());
+                    order.setReturnDate(d.atStartOfDay());
+                } catch (Exception ex2) {
+                }
+            }
         }
         order.setStatus(status);
         order.setUser(user);
@@ -64,9 +86,13 @@ public class OrderEntityService {
     }
 
     private void processOrderItem(OrderEntity order, Long boardGameId, Integer qty) {
-        InventoryRecord inv = inventoryRecordRepository.findByBoardGame_Id(boardGameId)
+        InventoryRecord inv = inventoryRecordRepository.findFirstByBoardGame_Id(boardGameId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "No inventory for board game " + boardGameId));
+
+        if (inv.getBoardGame() == null) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Inventory record has no board game linked: " + inv.getId());
+        }
 
         int borrowedQuantity = calculateBorrowedQuantity(boardGameId);
         int availableQuantity = inv.getQuantity() - borrowedQuantity;
@@ -92,6 +118,7 @@ public class OrderEntityService {
         BoardGameOrderId id = new BoardGameOrderId();
         id.setBoardGameId(inv.getBoardGame().getId());
         id.setOrderId(order.getId());
+        log.info("Saving BoardGameOrder for boardGameId={} orderId={} qty={}", id.getBoardGameId(), id.getOrderId(), qty);
         bgo.setId(id);
         bgo.setBoardGame(inv.getBoardGame());
         bgo.setOrder(order);
@@ -100,11 +127,34 @@ public class OrderEntityService {
         boardGameOrderRepository.save(bgo);
     }
 
-    public List<OrderEntity> getOrdersForUser(String username) {
+    public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersForUser(String username) {
         UserAccount user = userAccountRepository.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "User not found: " + username));
-        return orderEntityRepository.findByUser_Id(user.getId());
+        var orders = orderEntityRepository.findByUser_Id(user.getId());
+
+        var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
+        for (var o : orders) {
+            var dto = new cz.mendelu.boardow_backend.domain.order.dto.OrderDto();
+            dto.setId(o.getId());
+            dto.setDate(o.getDate());
+            dto.setReturnDate(o.getReturnDate());
+            dto.setStatusName(o.getStatus() == null ? null : o.getStatus().getName());
+
+            var items = boardGameOrderRepository.findByOrder_Id(o.getId());
+            var itemDtos = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto>();
+            for (var bgo : items) {
+                var it = new cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto();
+                it.setBoardGameId(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getId());
+                it.setBoardGameName(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getDetailsName());
+                it.setQuantity(bgo.getQuantity());
+                it.setPricePerPiece(bgo.getPricePerPiece());
+                itemDtos.add(it);
+            }
+            dto.setItems(itemDtos);
+            result.add(dto);
+        }
+        return result;
     }
 
     public Optional<OrderEntity> getOrder(Long id) {

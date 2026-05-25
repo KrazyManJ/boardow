@@ -57,7 +57,7 @@ public class OrderEntityController {
         @ApiResponse(responseCode = "401", description = "Unauthorized")
     })
     @SecurityRequirement(name = "oauth2")
-    public ResponseEntity<List<OrderEntity>> getMyOrders(@AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>> getMyOrders(@AuthenticationPrincipal Jwt jwt) {
         String username = jwt.getClaimAsString("preferred_username");
         return ResponseEntity.ok(orderEntityService.getOrdersForUser(username));
     }
