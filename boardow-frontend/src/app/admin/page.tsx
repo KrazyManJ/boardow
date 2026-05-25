@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { signIn, useSession } from "next-auth/react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
@@ -22,6 +22,8 @@ export default function AdminPage() {
   const { data: session, status } = useSession();
   const [games, setGames] = useState<BoardGameOption[]>([]);
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<number | "">("");
   const [newQuantity, setNewQuantity] = useState("1");
   const [newPrice, setNewPrice] = useState("0");
@@ -29,40 +31,6 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-
-  // Load public games on component mount (mirrors main page logic)
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadGames() {
-      try {
-        const response = await fetch(`${BACKEND_URL}/games?page=0&size=10`, {
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`Could not load games (${response.status})`);
-        }
-
-        const data = await response.json();
-        setGames(
-          Array.isArray(data)
-            ? data.map((game: any) => ({ id: game.id, name: game.name }))
-            : data.content // Safely handle Spring Boot pagination wrapping if present
-            ? data.content.map((game: any) => ({ id: game.id, name: game.name }))
-            : []
-        );
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          console.error("Failed to load games:", err);
-        }
-      }
-    }
-
-    loadGames();
-
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     if (status !== "authenticated") {
@@ -72,27 +40,71 @@ export default function AdminPage() {
     void loadAdminData();
   }, [status, session?.accessToken]);
 
-  const getAuthHeaders = (): Record<string, string> => {
+  const getAuthHeaders = useCallback((): Record<string, string> => {
     const token = (session as any)?.accessToken as string | undefined;
     return token ? { Authorization: `Bearer ${token}` } : {};
-  };
+  }, [session]);
 
-  const handleError = (err: unknown, defaultMessage: string) => {
+  const handleError = useCallback((err: unknown, defaultMessage: string) => {
     if (err instanceof Error) {
       if (err.message.includes("(401)")) {
         setError("Your session has expired. Please sign in again.");
         void signIn("keycloak");
-        return; 
+        return;
       }
       if (err.message === "Failed to fetch") {
-        setError("Network error: Failed to connect to the backend. This is usually caused by the server being offline or blocking the request due to CORS (Ensure the backend explicitly allows Authorization headers and OPTIONS requests).");
+        setError(
+          "Network error: Failed to connect to the backend. This is usually caused by the server being offline or blocking the request due to CORS (Ensure the backend explicitly allows Authorization headers and OPTIONS requests)."
+        );
       } else {
         setError(err.message);
       }
     } else {
       setError(defaultMessage);
     }
-  };
+  }, []);
+
+  // Debounced search for games
+  useEffect(() => {
+    if (searchQuery.trim() === "") {
+      setGames([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timerId = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const authHeaders = getAuthHeaders();
+        const response = await fetch(
+          `${BACKEND_URL}/games/search?query=${encodeURIComponent(searchQuery)}`,
+          {
+            signal: controller.signal,
+            headers: { ...authHeaders },
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Search failed (${response.status})`);
+        }
+
+        const data = await response.json();
+        const searchResults = data.content ?? (Array.isArray(data) ? data : []);
+        setGames(searchResults.map((game: any) => ({ id: game.id, name: game.name })));
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          handleError(err, "Failed to search for games.");
+        }
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timerId);
+      controller.abort();
+    };
+  }, [searchQuery, getAuthHeaders, handleError]);
 
   const loadAdminData = async () => {
     setLoading(true);
@@ -348,19 +360,39 @@ export default function AdminPage() {
             ) : null}
 
             <div className="grid gap-4 sm:grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto_auto]">
-              <label className="block">
-                <span className="text-sm font-medium text-slate-700">Game</span>
-                <select
-                  value={selectedGameId}
-                  onChange={(event) => setSelectedGameId(Number(event.target.value) || "")}
-                  className="mt-2 w-full rounded-3xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-amber-400"
-                >
-                  <option value="">Select a game...</option>
-                  {games.map((game) => (
-                    <option key={game.id} value={game.id}>{game.name}</option>
-                  ))}
-                </select>
-              </label>
+              <div className="relative">
+                <label className="block">
+                  <span className="text-sm font-medium text-slate-700">Game</span>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      if (selectedGameId) setSelectedGameId("");
+                    }}
+                    placeholder="Search for a game by name..."
+                    className="mt-2 w-full rounded-3xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition focus:border-amber-400"
+                  />
+                </label>
+                {isSearching && <div className="pointer-events-none absolute right-3 top-11 text-sm text-slate-400">Searching...</div>}
+                {searchQuery.length > 0 && games.length > 0 && !selectedGameId && (
+                  <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-2xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+                    {games.map((game) => (
+                      <li
+                        key={game.id}
+                        onClick={() => {
+                          setSelectedGameId(game.id);
+                          setSearchQuery(game.name);
+                          setGames([]); // Hide dropdown after selection
+                        }}
+                        className="cursor-pointer px-4 py-2 text-slate-700 hover:bg-slate-100"
+                      >
+                        {game.name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
               <label className="block">
                 <span className="text-sm font-medium text-slate-700">Quantity</span>

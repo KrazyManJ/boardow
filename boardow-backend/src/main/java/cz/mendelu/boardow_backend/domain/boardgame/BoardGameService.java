@@ -59,5 +59,10 @@ public class BoardGameService {
         BoardGame saved = boardGameRepository.save(game);
         return BoardGameDTO.fromEntity(saved);
     }
+
+    public org.springframework.data.domain.Page<BoardGameDTO> search(String query, int page, int size) {
+        org.springframework.data.domain.Page<BoardGame> result = boardGameRepository.findByDetailsNameContainingIgnoreCase(query, org.springframework.data.domain.PageRequest.of(page, size));
+        return result.map(BoardGameDTO::fromEntity);
+    }
 }
 

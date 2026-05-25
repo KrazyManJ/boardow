@@ -62,6 +62,23 @@ public class BoardGameController {
         return boardGameService.getById(id);
     }
 
+    @GetMapping("/search")
+    @Operation(
+            summary = "Search board games",
+            description = "Searches board games by name (contains, case-insensitive)",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Search results",
+                            content = @Content(schema = @Schema(implementation = BoardGameDTO.class)))
+            }
+    )
+    public org.springframework.data.domain.Page<BoardGameDTO> searchGames(
+            @Parameter(description = "Search query", required = true) @RequestParam("query") String query,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size
+    ) {
+        return boardGameService.search(query, page, size);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(
