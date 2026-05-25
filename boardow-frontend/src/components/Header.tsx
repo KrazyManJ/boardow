@@ -44,6 +44,7 @@ export default function Header() {
               </button>
               {open && (
                 <div className="absolute right-0 z-20 mt-2 w-44 rounded-2xl border border-slate-100 bg-white shadow-lg">
+                  <Link href="/profile" className="block w-full px-4 py-3 text-left text-sm text-slate-700 hover:bg-slate-50">Edit profile</Link>
                   <button
                     onClick={() => signOut()}
                     className="w-full px-4 py-3 text-left text-sm text-slate-700 hover:bg-slate-50"

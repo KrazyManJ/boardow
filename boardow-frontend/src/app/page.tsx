@@ -224,15 +224,7 @@ export default function Home() {
           </div>
         </section>
 
-        <footer className="rounded-[32px] border border-slate-200 bg-white px-6 py-5 text-sm text-slate-500 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>(c) 2026 Boardow Project</div>
-            <div className="flex flex-wrap items-center gap-4">
-              <a href="#api-docs" className="hover:text-slate-900">API Docs</a>
-              <span>Powered by Spring & Keycloak</span>
-            </div>
-          </div>
-        </footer>
+        {/* footer removed per design request */}
       </div>
     </main>
   );

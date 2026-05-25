@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import { useCart } from "@/components/providers/CartProvider";
 
 function formatDate(d: Date) {
@@ -10,6 +11,45 @@ function formatDate(d: Date) {
 
 export default function CartPage() {
   const { items, removeItem, updateQuantity } = useCart();
+  const { data: session, status } = useSession();
+
+  const [addrStreet, setAddrStreet] = useState("");
+  const [addrBuilding, setAddrBuilding] = useState("");
+  const [addrCity, setAddrCity] = useState("");
+  const [addrZip, setAddrZip] = useState("");
+
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
+        const maybeAccess = (session as any)?.accessToken as string | undefined;
+        const maybeId = (session as any)?.idToken as string | undefined;
+        const baseHeaders: Record<string, string> = { "Content-Type": "application/json" };
+
+        let res: Response | null = null;
+        if (maybeAccess) {
+          res = await fetch(`${BACKEND_URL}/users/me`, { headers: { ...baseHeaders, Authorization: `Bearer ${maybeAccess}` }, signal: controller.signal });
+        }
+        if ((!res || res.status === 401) && maybeId) {
+          res = await fetch(`${BACKEND_URL}/users/me`, { headers: { ...baseHeaders, Authorization: `Bearer ${maybeId}` }, signal: controller.signal });
+        }
+        if (!res || res.status === 401) {
+          res = await fetch(`${BACKEND_URL}/users/me`, { headers: baseHeaders, signal: controller.signal, credentials: "include" });
+        }
+        if (!res || !res.ok) return;
+        const data = await res.json();
+        setAddrStreet(data.address?.street ?? "");
+        setAddrBuilding(data.address?.buildingNo ?? "");
+        setAddrCity(data.address?.city ?? "");
+        setAddrZip(data.address?.zip ?? "");
+      } catch (e) {
+        // ignore
+      }
+    })();
+    return () => controller.abort();
+  }, [session, status]);
 
   // pickup is always today + 3 days
   const defaultPickupDate = useMemo(() => {
@@ -90,14 +130,31 @@ export default function CartPage() {
 
         <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
           <div className="text-lg font-semibold">3. DELIVERY DETAILS</div>
-          <div className="mt-3 text-sm text-slate-700">Ship to: John Doe, Main St 1, 12000 Prague <button className="ml-3 text-sm text-amber-600">Edit Address in Profile</button></div>
+          <div className="mt-3 text-sm text-slate-700">
+            {addrStreet || addrBuilding || addrCity || addrZip ? (
+              <>
+                Ship to: {addrBuilding ? `${addrBuilding}, ` : ""}{addrStreet}{addrStreet && addrCity ? ", " : ""}{addrCity} {addrZip ? `${addrZip}` : ""}
+                <Link href="/profile" className="ml-4 inline-block rounded-3xl bg-amber-300 px-3 py-1 text-sm font-semibold">Edit Address</Link>
+              </>
+            ) : (
+              <div className="flex items-center gap-3">
+                <div>Delivery address not set.</div>
+                <Link href="/profile" className="inline-block rounded-3xl bg-amber-300 px-3 py-1 text-sm font-semibold">Add Address</Link>
+              </div>
+            )}
+          </div>
+
+          {/* warning if missing fields */}
+          {(!addrStreet || !addrBuilding || !addrCity || !addrZip) && (
+            <div className="mt-3 rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">Delivery address incomplete — please <Link href="/profile" className="underline font-semibold">edit your address</Link> before confirming rental.</div>
+          )}
         </section>
 
         <div className="mt-6 flex justify-end">
           <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-sm">
             <div className="text-sm text-slate-600">TOTAL DUE</div>
             <div className="mt-2 text-2xl font-semibold">{total} CZK</div>
-            <button onClick={() => { /* client-only for now */ }} className="mt-4 w-full rounded-3xl bg-amber-300 px-4 py-3 font-semibold">CONFIRM RENTAL</button>
+            <button onClick={() => { /* client-only for now */ }} disabled={!addrStreet || !addrBuilding || !addrCity || !addrZip} className={`mt-4 w-full rounded-3xl px-4 py-3 font-semibold ${(!addrStreet || !addrBuilding || !addrCity || !addrZip) ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-amber-300'}`}>CONFIRM RENTAL</button>
           </div>
         </div>
       </div>
