@@ -33,6 +33,11 @@ public class InventoryRecordService {
                 .toList();
     }
 
+    public org.springframework.data.domain.Page<InventoryRecordDTO> listPage(int page, int size) {
+        org.springframework.data.domain.Page<InventoryRecord> result = inventoryRecordRepository.findAll(org.springframework.data.domain.PageRequest.of(page, size));
+        return result.map(InventoryRecordDTO::fromEntity);
+    }
+
     public InventoryRecordDTO getById(Long id) {
         InventoryRecord inventoryRecord = inventoryRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "InventoryRecord not found: " + id));

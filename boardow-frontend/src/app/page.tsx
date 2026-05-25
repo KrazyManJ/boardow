@@ -45,6 +45,10 @@ export default function Home() {
   const [inventoryCards, setInventoryCards] = useState<InventoryCardData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(0);
+  const PAGE_SIZE = 6;
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,48 +58,26 @@ export default function Home() {
       setError(null);
 
       try {
-        // 1. Fetch all inventory items
-        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, { signal: controller.signal });
+        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory?page=${currentPage}&size=${PAGE_SIZE}`, { signal: controller.signal });
         if (!inventoryResponse.ok) {
           throw new Error(`Could not load inventory (${inventoryResponse.status})`);
         }
-        const inventoryData = await inventoryResponse.json();
-        const allInventory: InventoryItem[] = Array.isArray(inventoryData) ? inventoryData : inventoryData.content || [];
 
-        if (allInventory.length === 0) {
-          setInventoryCards([]);
-          setLoading(false);
-          return;
-        }
+        const inventoryPage = await inventoryResponse.json();
+        const content: any[] = inventoryPage.content || [];
 
-        // 2. For each inventory item, create a promise to fetch its game details.
-        // This is an N+1 query pattern, which can be slow for large inventories.
-        // A better backend would support fetching multiple games by ID in one request.
-        const gameDetailPromises = allInventory.map((item) =>
-          fetch(`${BACKEND_URL}/games/${item.boardGameId}`, { signal: controller.signal })
-            .then((res) => {
-              if (!res.ok) {
-                console.error(`Failed to fetch game ${item.boardGameId}: ${res.status}`);
-                return null; // Return null for failed requests to not break the whole page
-              }
-              return res.json();
-            })
-            .then((gameData) => (gameData ? { ...gameData, inventoryData: item } : null))
-        );
-
-        const resolvedItems = await Promise.all(gameDetailPromises);
-
-        // 3. Filter out failed fetches and map to the final card structure
-        const mergedCards = resolvedItems
-          .filter((item): item is BoardGame & { inventoryData: InventoryItem } => item !== null)
-          .map((resolved) => ({
-            ...resolved,
-            inventoryId: resolved.inventoryData.id,
-            quantity: resolved.inventoryData.quantity,
-            pricePerPiecePerDay: resolved.inventoryData.pricePerPiecePerDay,
-          }));
+        const mergedCards: InventoryCardData[] = content.map((rec: any) => ({
+          id: rec.boardGameId,
+          name: rec.boardGameName ?? "Unknown",
+          inventoryId: rec.id,
+          quantity: rec.quantity ?? 0,
+          pricePerPiecePerDay: Number(rec.pricePerPiecePerDay ?? 0),
+        }));
 
         setInventoryCards(mergedCards);
+        const total = Number(inventoryPage.totalPages ?? Math.ceil((inventoryPage.totalElements || mergedCards.length) / PAGE_SIZE));
+        setTotalPages(Math.max(1, total));
+        setTotalItems(Number(inventoryPage.totalElements ?? mergedCards.length));
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           setError(err instanceof Error ? err.message : "Unknown error");
@@ -108,7 +90,7 @@ export default function Home() {
     loadData();
 
     return () => controller.abort();
-  }, []);
+  }, [currentPage]);
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
@@ -149,13 +131,13 @@ export default function Home() {
         </header>
 
         <section className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-2xl font-semibold text-slate-900">TRENDING THIS WEEK</h2>
               <p className="text-sm text-slate-500">Top rented statistics and the board games people love right now.</p>
             </div>
             <div className="rounded-full bg-slate-100 px-4 py-2 text-sm text-slate-600">
-              {!loading ? `${inventoryCards.length} games available` : "Loading inventory..."}
+              {!loading ? `${totalItems} games available` : "Loading inventory..."}
             </div>
           </div>
 
@@ -207,7 +189,7 @@ export default function Home() {
                 <h2 className="text-2xl font-semibold text-slate-900">AVAILABLE INVENTORY</h2>
                 <p className="text-sm text-slate-500">Browse games ready for rental with placeholders for pricing and stock.</p>
               </div>
-              <div className="rounded-full bg-slate-100 px-4 py-2 text-sm text-slate-600">Page 1 of 12</div>
+              <div className="rounded-full bg-slate-100 px-4 py-2 text-sm text-slate-600">Page {currentPage + 1} of {totalPages}</div>
             </div>
 
             {loading ? (
@@ -216,7 +198,7 @@ export default function Home() {
               <div className="rounded-3xl bg-rose-50 p-6 text-sm text-rose-700">{error}</div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {inventoryCards.slice(0, 6).map((card) => (
+                {inventoryCards.map((card) => (
                   <div key={card.inventoryId} className="rounded-3xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
                     <div className="h-40 rounded-3xl bg-slate-200" />
                     <div className="mt-4 space-y-2">
@@ -240,9 +222,23 @@ export default function Home() {
             )}
 
             <div className="mt-4 flex items-center justify-between rounded-3xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
-              <button className="rounded-2xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-900">Prev</button>
-              <div>Page 1 of 12</div>
-              <button className="rounded-2xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-900">Next</button>
+              <button
+                onClick={() => setCurrentPage((p) => Math.max(0, p - 1))}
+                disabled={currentPage <= 0}
+                className="rounded-2xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Prev
+              </button>
+
+              <div>Page {currentPage + 1} of {totalPages}</div>
+
+              <button
+                onClick={() => setCurrentPage((p) => Math.min(totalPages - 1, p + 1))}
+                disabled={currentPage >= totalPages - 1}
+                className="rounded-2xl border border-slate-200 bg-white px-4 py-2 font-semibold text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Next
+              </button>
             </div>
           </div>
         </section>
