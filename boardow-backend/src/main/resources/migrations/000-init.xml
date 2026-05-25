@@ -185,10 +185,10 @@
         <addForeignKeyConstraint baseTableName="board_game_orders" baseColumnNames="order_id" constraintName="fk_bgo_order" referencedTableName="orders" referencedColumnNames="order_id"/>
     </changeSet>
 
-    <changeSet id="8" author="BoardowTeam">
-        <loadData tableName="board_games" file="db/changelog/data.csv" separator=",">
-            <column header="row_names" name="row_names" type="SKIP"/>
-        </loadData>
-    </changeSet>
+<!--    <changeSet id="8" author="BoardowTeam">-->
+<!--        <loadData tableName="board_games" file="db/changelog/data.csv" separator=",">-->
+<!--            <column header="row_names" name="row_names" type="SKIP"/>-->
+<!--        </loadData>-->
+<!--    </changeSet>-->
 
 </databaseChangeLog>
