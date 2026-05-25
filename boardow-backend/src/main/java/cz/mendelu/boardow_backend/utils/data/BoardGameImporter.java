@@ -2,7 +2,7 @@ package cz.mendelu.boardow_backend.utils.data;
 
 import com.opencsv.CSVReader;
 import cz.mendelu.boardow_backend.domain.boardgame.BoardGame;
-import cz.mendelu.boardow_backend.domain.boardgame.BoardGameService; // Adjust import if needed
+import cz.mendelu.boardow_backend.domain.boardgame.BoardGameService;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,6 @@ public class BoardGameImporter {
     @Transactional
     @PostConstruct
     public void importBoardGames() {
-        // 1. Check the database FIRST
         if (boardGameService.count() > 0) {
             log.info("Database is already populated. Skipping CSV import.");
             return;
@@ -139,7 +138,6 @@ public class BoardGameImporter {
                 game.setStatsSubtypeVideoGameBayesAverage(safeGet(nextLine, 79));
                 game.setStatsSubtypeVideoGamePos(safeGet(nextLine, 80));
 
-                // Only add if it has a valid ID
                 if (game.getId() != null) {
                     gamesList.add(game);
                 }
