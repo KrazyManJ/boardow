@@ -3,7 +3,6 @@ package cz.mendelu.boardow_backend.domain.user;
 import lombok.Data;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Data
