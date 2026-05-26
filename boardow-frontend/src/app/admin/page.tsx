@@ -138,16 +138,20 @@ export default function AdminPage() {
       }
 
       const inventoryData = await inventoryResponse.json();
+      const items = Array.isArray(inventoryData)
+        ? inventoryData
+        : Array.isArray(inventoryData?.content)
+        ? inventoryData.content
+        : [];
+
       setInventory(
-        Array.isArray(inventoryData)
-          ? inventoryData.map((record: any) => ({
-              id: record.id,
-              quantity: record.quantity,
-              pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
-              boardGameId: record.boardGameId,
-              boardGameName: record.boardGameName ?? "Unknown",
-            }))
-          : []
+        items.map((record: any) => ({
+          id: record.id,
+          quantity: record.quantity,
+          pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
+          boardGameId: record.boardGameId,
+          boardGameName: record.boardGameName ?? "Unknown",
+        }))
       );
     } catch (err) {
       handleError(err, "Unable to load admin data.");
