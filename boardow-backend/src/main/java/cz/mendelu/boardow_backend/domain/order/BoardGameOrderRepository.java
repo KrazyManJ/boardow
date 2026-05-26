@@ -10,4 +10,6 @@ public interface BoardGameOrderRepository extends ListCrudRepository<BoardGameOr
 
 	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.boardGame.id = :boardGameId AND bgo.order.returnDate IS NULL")
 	List<BoardGameOrder> findUnreturnedOrdersByBoardGameId(@Param("boardGameId") Long boardGameId);
+
+	List<BoardGameOrder> findByOrder_Id(Long orderId);
 }

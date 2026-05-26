@@ -17,6 +17,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
+@CrossOrigin(origins = "*")
 @Validated
 @RequestMapping("/games")
 @Tag(name = "Board Games", description = "Operations for board games")
@@ -38,8 +39,13 @@ public class BoardGameController {
                             content = @Content(array = @ArraySchema(schema = @Schema(implementation = BoardGameDTO.class))))
             }
     )
-    public List<BoardGameDTO> listGames() {
-        return boardGameService.listAll();
+    public List<BoardGameDTO> listGames(
+            @Parameter(description = "Page number (zero-based)", required = false, example = "0")
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @Parameter(description = "Number of games to return", required = false, example = "10")
+            @RequestParam(value = "size", defaultValue = "10") int size
+    ) {
+        return boardGameService.listPage(page, size);
     }
 
     @GetMapping("/{id}")
@@ -54,6 +60,23 @@ public class BoardGameController {
     )
     public BoardGameDTO getGame(@Parameter(description = "Board game identifier", required = true, example = "1") @PathVariable("id") Long id) {
         return boardGameService.getById(id);
+    }
+
+    @GetMapping("/search")
+    @Operation(
+            summary = "Search board games",
+            description = "Searches board games by name (contains, case-insensitive)",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Search results",
+                            content = @Content(schema = @Schema(implementation = BoardGameDTO.class)))
+            }
+    )
+    public org.springframework.data.domain.Page<BoardGameDTO> searchGames(
+            @Parameter(description = "Search query", required = true) @RequestParam("query") String query,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size
+    ) {
+        return boardGameService.search(query, page, size);
     }
 
     @PostMapping
