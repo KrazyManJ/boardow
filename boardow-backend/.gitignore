@@ -39,3 +39,4 @@ out/
 **/*.csv
 **/*.sql
 **/*.sqlite
+**/*.log

@@ -1,14 +1,13 @@
 package cz.mendelu.boardow_backend.domain.boardgame;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.crossstore.ChangeSetPersister.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.util.List;
-import java.util.stream.Collectors;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.CacheManager;
+import cz.mendelu.boardow_backend.utils.CacheUtils;
 
 import java.util.List;
 
@@ -18,20 +17,24 @@ import java.util.List;
 public class BoardGameService {
 
     private final BoardGameRepository boardGameRepository;
+    private final CacheManager cacheManager;
 
-    public BoardGameService(BoardGameRepository boardGameRepository) {
+    public BoardGameService(BoardGameRepository boardGameRepository, CacheManager cacheManager) {
         this.boardGameRepository = boardGameRepository;
+        this.cacheManager = cacheManager;
     }
 
     @Transactional
     public void saveMany(List<BoardGame> boardGames) {
         boardGameRepository.saveAll(boardGames);
+        CacheUtils.evictAllAfterCommit(cacheManager, "boardgames");
     }
 
     public long count() {
         return boardGameRepository.count();
     }
 
+    @Cacheable("boardgames")
     public List<BoardGameDTO> listAll() {
         return boardGameRepository.findAll()
                 .stream()
@@ -39,6 +42,7 @@ public class BoardGameService {
                 .toList();
     }
 
+    @Cacheable(value = "boardgames", key = "#id")
     public BoardGameDTO getById(Long id) {
         BoardGame game = boardGameRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "BoardGame not found: " + id));
@@ -61,7 +65,10 @@ public class BoardGameService {
         log.debug(game.toString());
 
         BoardGame saved = boardGameRepository.save(game);
-        return BoardGameDTO.fromEntity(saved);
+        BoardGameDTO dtoOut = BoardGameDTO.fromEntity(saved);
+        CacheUtils.evictAllAfterCommit(cacheManager, "boardgames");
+        CacheUtils.putAfterCommit(cacheManager, "boardgames", saved.getId(), dtoOut);
+        return dtoOut;
     }
 }
 
