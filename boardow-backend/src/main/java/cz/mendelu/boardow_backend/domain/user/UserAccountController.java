@@ -5,16 +5,24 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
+import cz.mendelu.boardow_backend.domain.user.ProfileUpdateRequest;
 
 import java.util.Map;
 
 @RestController
 @Validated
-@RequestMapping("users/")
+@RequestMapping("/users")
 public class UserAccountController {
+
+    private static final Logger log = LoggerFactory.getLogger(UserAccountController.class);
 
     private final UserAccountService userAccountService;
 
@@ -23,22 +31,26 @@ public class UserAccountController {
         this.userAccountService = userAccountService;
     }
 
-    @GetMapping("/meee")
-    @Deprecated
-    public Map<String, Object> getUserInfoOld(@AuthenticationPrincipal Jwt jwt) {
-        return Map.of(
-                "userId", jwt.getSubject(),
-                "username", jwt.getClaimAsString("preferred_username"),
-                "email", jwt.getClaimAsString("email"),
-                "firstName", jwt.getClaimAsString("given_name"),
-                "lastName", jwt.getClaimAsString("family_name"),
-                "allClaims", jwt.getClaims()
-        );
+    @GetMapping("/me")
+    public Map<String, Object> getUserInfo(@AuthenticationPrincipal Jwt jwt) {
+        log.info("GET /users/me requested for subject={}", jwt == null ? "<no-jwt>" : jwt.getSubject());
+        String username = jwt == null ? null : jwt.getClaimAsString("preferred_username");
+        if (username != null) {
+            return userAccountService.getProfile(username, jwt);
+        }
+        return Map.of();
     }
 
-    @GetMapping("/me")
-    public UserInfo getUserInfo(@AuthenticationPrincipal Jwt jwt) {
-        return UserInfo.from(jwt);
+    @PutMapping("/me")
+    public ResponseEntity<?> updateProfile(@AuthenticationPrincipal Jwt jwt, @RequestBody ProfileUpdateRequest body) {
+        log.info("PUT /users/me requested for subject={}", jwt == null ? "<no-jwt>" : jwt.getSubject());
+        String username = jwt.getClaimAsString("preferred_username");
+        if (username == null) return ResponseEntity.badRequest().body("No username in token");
+
+        userAccountService.updateProfile(username, body);
+        return ResponseEntity.ok().build();
     }
+
+    // Removed duplicate simple `getUserInfo` to avoid mapping and signature conflicts.
 }
 

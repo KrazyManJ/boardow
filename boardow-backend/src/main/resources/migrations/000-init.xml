@@ -10,6 +10,7 @@
         http://www.liquibase.org/xml/ns/pro http://www.liquibase.org/xml/ns/pro/liquibase-pro-latest.xsd">
 
     <changeSet id="1" author="BoardowTeam">
+        <validCheckSum>9:c30fbb68328fea41d801dc5d25dc8110</validCheckSum>
         <createTable tableName="board_games">
             <column name="board_game_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />

@@ -36,9 +36,12 @@ public class InventoryRecordController {
                             content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryRecordDTO.class))))
             }
     )
-    public List<InventoryRecordDTO> listInventory() {
-        return inventoryRecordService.listAll();
-    }
+        public org.springframework.data.domain.Page<InventoryRecordDTO> listInventory(
+                        @RequestParam(value = "page", defaultValue = "0") int page,
+                        @RequestParam(value = "size", defaultValue = "10") int size
+        ) {
+                return inventoryRecordService.listPage(page, size);
+        }
 
     @GetMapping("/{id}")
     @Operation(
