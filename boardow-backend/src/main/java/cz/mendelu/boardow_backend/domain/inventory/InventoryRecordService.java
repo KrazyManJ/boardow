@@ -9,6 +9,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.CacheManager;
+import cz.mendelu.boardow_backend.utils.CacheUtils;
 
 import java.util.List;
 
@@ -19,13 +22,17 @@ public class InventoryRecordService {
 
     private final InventoryRecordRepository inventoryRecordRepository;
     private final BoardGameRepository boardGameRepository;
+    private final CacheManager cacheManager;
 
     public InventoryRecordService(InventoryRecordRepository inventoryRecordRepository,
-                                  BoardGameRepository boardGameRepository) {
+                                  BoardGameRepository boardGameRepository,
+                                  CacheManager cacheManager) {
         this.inventoryRecordRepository = inventoryRecordRepository;
         this.boardGameRepository = boardGameRepository;
+        this.cacheManager = cacheManager;
     }
 
+    @Cacheable("inventoryRecords")
     public List<InventoryRecordDTO> listAll() {
         return inventoryRecordRepository.findAll()
                 .stream()
@@ -38,6 +45,7 @@ public class InventoryRecordService {
         return result.map(InventoryRecordDTO::fromEntity);
     }
 
+    @Cacheable(value = "inventoryRecords", key = "#id")
     public InventoryRecordDTO getById(Long id) {
         InventoryRecord inventoryRecord = inventoryRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "InventoryRecord not found: " + id));
@@ -53,7 +61,10 @@ public class InventoryRecordService {
         mapRequestToEntity(inventoryRecord, dto);
 
         InventoryRecord saved = inventoryRecordRepository.save(inventoryRecord);
-        return InventoryRecordDTO.fromEntity(saved);
+        InventoryRecordDTO out = InventoryRecordDTO.fromEntity(saved);
+        CacheUtils.evictAllAfterCommit(cacheManager, "inventoryRecords");
+        CacheUtils.putAfterCommit(cacheManager, "inventoryRecords", saved.getId(), out);
+        return out;
     }
 
     public InventoryRecordDTO update(Long id, InventoryRecordRequestDTO dto) {
@@ -66,7 +77,11 @@ public class InventoryRecordService {
 
         mapRequestToEntity(inventoryRecord, dto);
         InventoryRecord updated = inventoryRecordRepository.save(inventoryRecord);
-        return InventoryRecordDTO.fromEntity(updated);
+        InventoryRecordDTO out = InventoryRecordDTO.fromEntity(updated);
+        CacheUtils.evictAfterCommit(cacheManager, "inventoryRecords", id);
+        CacheUtils.evictAllAfterCommit(cacheManager, "inventoryRecords");
+        CacheUtils.putAfterCommit(cacheManager, "inventoryRecords", id, out);
+        return out;
     }
 
     public void delete(Long id) {
@@ -74,6 +89,8 @@ public class InventoryRecordService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "InventoryRecord not found: " + id);
         }
         inventoryRecordRepository.deleteById(id);
+        CacheUtils.evictAfterCommit(cacheManager, "inventoryRecords", id);
+        CacheUtils.evictAllAfterCommit(cacheManager, "inventoryRecords");
     }
 
     private void mapRequestToEntity(InventoryRecord inventoryRecord, InventoryRecordRequestDTO dto) {
