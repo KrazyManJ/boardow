@@ -1,6 +1,8 @@
 package cz.mendelu.boardow_backend.domain.boardgame;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,11 @@ public class BoardGameService {
                 .toList();
     }
 
+    public List<BoardGameDTO> listPage(int page, int size) {
+        Page<BoardGame> boardGamePage = boardGameRepository.findAll(PageRequest.of(page, size));
+        return boardGamePage.map(BoardGameDTO::fromEntity).toList();
+    }
+
     @Cacheable(value = "boardgames", key = "#id")
     public BoardGameDTO getById(Long id) {
         BoardGame game = boardGameRepository.findById(id)
@@ -69,6 +76,11 @@ public class BoardGameService {
         CacheUtils.evictAllAfterCommit(cacheManager, "boardgames");
         CacheUtils.putAfterCommit(cacheManager, "boardgames", saved.getId(), dtoOut);
         return dtoOut;
+    }
+
+    public org.springframework.data.domain.Page<BoardGameDTO> search(String query, int page, int size) {
+        org.springframework.data.domain.Page<BoardGame> result = boardGameRepository.findByDetailsNameContainingIgnoreCase(query, org.springframework.data.domain.PageRequest.of(page, size));
+        return result.map(BoardGameDTO::fromEntity);
     }
 }
 

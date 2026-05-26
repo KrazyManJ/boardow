@@ -256,5 +256,6 @@ public class BoardGame {
 
     @Column(name = "stats_subtype_videogame_pos")
     private String statsSubtypeVideoGamePos;
+
 }
 
