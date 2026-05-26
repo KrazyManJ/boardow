@@ -1,12 +1,7 @@
 package cz.mendelu.boardow_backend.domain.user;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
-import jakarta.annotation.security.PermitAll;
+import cz.mendelu.boardow_backend.domain.user.dto.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.annotation.Secured;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
@@ -28,8 +23,9 @@ public class UserAccountController {
         this.userAccountService = userAccountService;
     }
 
-    @GetMapping("/me")
-    public Map<String, Object> getUserInfo(@AuthenticationPrincipal Jwt jwt) {
+    @GetMapping("/meee")
+    @Deprecated
+    public Map<String, Object> getUserInfoOld(@AuthenticationPrincipal Jwt jwt) {
         return Map.of(
                 "userId", jwt.getSubject(),
                 "username", jwt.getClaimAsString("preferred_username"),
@@ -38,6 +34,11 @@ public class UserAccountController {
                 "lastName", jwt.getClaimAsString("family_name"),
                 "allClaims", jwt.getClaims()
         );
+    }
+
+    @GetMapping("/me")
+    public UserInfo getUserInfo(@AuthenticationPrincipal Jwt jwt) {
+        return UserInfo.from(jwt);
     }
 }
 

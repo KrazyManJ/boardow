@@ -10,6 +10,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import java.util.List;
+
 @Service
 @Transactional
 @Slf4j
@@ -19,6 +21,15 @@ public class BoardGameService {
 
     public BoardGameService(BoardGameRepository boardGameRepository) {
         this.boardGameRepository = boardGameRepository;
+    }
+
+    @Transactional
+    public void saveMany(List<BoardGame> boardGames) {
+        boardGameRepository.saveAll(boardGames);
+    }
+
+    public long count() {
+        return boardGameRepository.count();
     }
 
     public List<BoardGameDTO> listAll() {
