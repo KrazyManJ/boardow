@@ -3,6 +3,9 @@ package cz.mendelu.boardow_backend.domain.user;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.CacheManager;
+import cz.mendelu.boardow_backend.utils.CacheUtils;
 
 import java.util.Optional;
 
@@ -13,6 +16,7 @@ public class UserAccountService {
 
     private final UserAccountRepository userAccountRepository;
     private final AddressRepository addressRepository;
+    private final CacheManager cacheManager;
 
     public void updateProfile(String username, ProfileUpdateRequest body) {
         UserAccount user = userAccountRepository.findByUsername(username).orElseGet(() -> {
@@ -49,8 +53,11 @@ public class UserAccountService {
         }
 
         userAccountRepository.save(user);
+        CacheUtils.evictAfterCommit(cacheManager, "users", username);
+        CacheUtils.evictAfterCommit(cacheManager, "userProfiles", username);
     }
 
+    @Cacheable(value = "userProfiles", key = "#username")
     public java.util.Map<String, Object> getProfile(String username, org.springframework.security.oauth2.jwt.Jwt jwt) {
         java.util.Optional<UserAccount> opt = userAccountRepository.findByUsername(username);
         if (opt.isPresent()) {
@@ -84,6 +91,7 @@ public class UserAccountService {
         );
     }
 
+    @Cacheable(value = "users", key = "#username")
     public Optional<UserAccount> findByUsername(String username) {
         return userAccountRepository.getByUsernameIs(username);
     }
