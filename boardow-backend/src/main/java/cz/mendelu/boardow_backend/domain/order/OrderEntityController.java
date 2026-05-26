@@ -62,6 +62,16 @@ public class OrderEntityController {
         return ResponseEntity.ok(orderEntityService.getOrdersForUser(username));
     }
 
+    @GetMapping
+    @RolesAllowed("admin")
+    @Operation(summary = "Get all orders (admin)", description = "Retrieves orders for admin. Optionally filter by status using ?status=STATUS_NAME")
+    public ResponseEntity<java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>> getAllOrders(@AuthenticationPrincipal Jwt jwt, @org.springframework.web.bind.annotation.RequestParam(required = false) String status) {
+        if (status != null && !status.isBlank()) {
+            return ResponseEntity.ok(orderEntityService.getOrdersByStatus(status));
+        }
+        return ResponseEntity.ok(orderEntityService.getAllOrders());
+    }
+
     @GetMapping("/{id}")
     @RolesAllowed("admin")
     @Operation(summary = "Get order by ID", description = "Retrieves a specific order. Admin only.")

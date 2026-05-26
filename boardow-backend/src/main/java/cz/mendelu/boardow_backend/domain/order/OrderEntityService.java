@@ -135,26 +135,47 @@ public class OrderEntityService {
 
         var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
         for (var o : orders) {
-            var dto = new cz.mendelu.boardow_backend.domain.order.dto.OrderDto();
-            dto.setId(o.getId());
-            dto.setDate(o.getDate());
-            dto.setReturnDate(o.getReturnDate());
-            dto.setStatusName(o.getStatus() == null ? null : o.getStatus().getName());
-
-            var items = boardGameOrderRepository.findByOrder_Id(o.getId());
-            var itemDtos = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto>();
-            for (var bgo : items) {
-                var it = new cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto();
-                it.setBoardGameId(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getId());
-                it.setBoardGameName(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getDetailsName());
-                it.setQuantity(bgo.getQuantity());
-                it.setPricePerPiece(bgo.getPricePerPiece());
-                itemDtos.add(it);
-            }
-            dto.setItems(itemDtos);
-            result.add(dto);
+            result.add(mapToDto(o));
         }
         return result;
+    }
+
+    public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersByStatus(String statusName) {
+        var orders = orderEntityRepository.findByStatus_Name(statusName);
+        var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
+        for (var o : orders) result.add(mapToDto(o));
+        return result;
+    }
+
+    public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getAllOrders() {
+        var orders = new java.util.ArrayList<OrderEntity>();
+        orderEntityRepository.findAll().forEach(orders::add);
+        var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
+        for (var o : orders) result.add(mapToDto(o));
+        return result;
+    }
+
+    private cz.mendelu.boardow_backend.domain.order.dto.OrderDto mapToDto(OrderEntity o) {
+        var dto = new cz.mendelu.boardow_backend.domain.order.dto.OrderDto();
+        dto.setId(o.getId());
+        dto.setDate(o.getDate());
+        dto.setReturnDate(o.getReturnDate());
+        dto.setStatusName(o.getStatus() == null ? null : o.getStatus().getName());
+        dto.setUsername(o.getUser() == null ? null : o.getUser().getUsername());
+        dto.setUserDisplayName(o.getUser() == null ? null : ((o.getUser().getFirstName() == null ? "" : o.getUser().getFirstName()) + (o.getUser().getLastName() == null ? "" : " " + o.getUser().getLastName())));
+
+        var items = boardGameOrderRepository.findByOrder_Id(o.getId());
+        var itemDtos = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto>();
+        for (var bgo : items) {
+            var it = new cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto();
+            it.setBoardGameId(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getId());
+            it.setBoardGameName(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getDetailsName());
+            it.setQuantity(bgo.getQuantity());
+            it.setPricePerPiece(bgo.getPricePerPiece());
+            itemDtos.add(it);
+        }
+        dto.setItems(itemDtos);
+        return dto;
     }
 
     public Optional<OrderEntity> getOrder(Long id) {

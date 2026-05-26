@@ -10,5 +10,7 @@ public class OrderDto {
     private LocalDateTime date;
     private LocalDateTime returnDate;
     private String statusName;
+    private String username;
+    private String userDisplayName;
     private List<OrderItemDetailDto> items;
 }
