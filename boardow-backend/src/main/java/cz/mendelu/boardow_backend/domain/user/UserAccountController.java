@@ -7,6 +7,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.validation.annotation.Validated;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,9 +51,6 @@ public class UserAccountController {
         return ResponseEntity.ok().build();
     }
 
-    @GetMapping("/me")
-    public UserInfo getUserInfo(@AuthenticationPrincipal Jwt jwt) {
-        return UserInfo.from(jwt);
-    }
+    // Removed duplicate simple `getUserInfo` to avoid mapping and signature conflicts.
 }
 
