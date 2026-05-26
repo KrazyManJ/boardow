@@ -28,7 +28,6 @@ export default function AdminPage() {
   const [orderIdQuery, setOrderIdQuery] = useState<string>("");
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string>("");
-  const [sort, setSort] = useState<string>("date,desc");
   const [page, setPage] = useState<number>(0);
   const [pageSize, setPageSize] = useState<number>(25);
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -58,7 +57,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (status !== "authenticated") return;
     if (activeTab === "orders") {
-      void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page, size: pageSize, sort });
+      void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page, size: pageSize });
       void loadStatuses();
     }
   }, [activeTab]);
@@ -193,7 +192,7 @@ export default function AdminPage() {
       if (opts?.statuses && opts.statuses.length) params.append("status", opts.statuses.join(","));
       params.append("page", String(opts?.page ?? page));
       params.append("size", String(opts?.size ?? pageSize));
-      params.append("sort", String((opts as any)?.sort ?? sort));
+      // no sort parameter
 
       const res = await fetch(`${BACKEND_URL}/orders?${params.toString()}`, { headers: { ...authHeaders }, credentials: "include" });
       if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
@@ -235,15 +234,15 @@ export default function AdminPage() {
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void loadOrders({ orderId: prefix, statuses: selectedStatus ? [selectedStatus] : [], page: 0, size: pageSize, sort });
+      void loadOrders({ orderId: prefix, statuses: selectedStatus ? [selectedStatus] : [], page: 0, size: pageSize });
     }, 300);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [orderIdQuery, selectedStatus, pageSize, sort]);
+  }, [orderIdQuery, selectedStatus, pageSize]);
 
-  // Auto-apply status and sort changes (debounced), skip initial mount
+  // Auto-apply status changes (debounced), skip initial mount
   useEffect(() => {
     if (skipAutoApplyRef.current) {
       skipAutoApplyRef.current = false;
@@ -251,10 +250,10 @@ export default function AdminPage() {
     }
     const timer = setTimeout(() => {
       setPage(0);
-      void loadOrders({ orderId: orderIdQuery || undefined, statuses: selectedStatus ? [selectedStatus] : [], page: 0, size: pageSize, sort });
+      void loadOrders({ orderId: orderIdQuery || undefined, statuses: selectedStatus ? [selectedStatus] : [], page: 0, size: pageSize });
     }, 200);
     return () => clearTimeout(timer);
-  }, [selectedStatus, sort]);
+  }, [selectedStatus]);
 
 
   const updateOrderStatus = async (orderId: number, statusName: string) => {
@@ -537,20 +536,7 @@ export default function AdminPage() {
                         {statuses.map((s:any)=>(<option key={s.id} value={s.name}>{s.name}</option>))}
                       </select>
                     </label>
-
-                    <label className="block">
-                      <div className="text-sm font-medium text-slate-700">Sort</div>
-                      <select value={sort} onChange={(e) => setSort(e.target.value)} className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none">
-                        <option value="date,desc">Date (newest)</option>
-                        <option value="date,asc">Date (oldest)</option>
-                        <option value="id,asc">ID (asc)</option>
-                        <option value="id,desc">ID (desc)</option>
-                      </select>
-                    </label>
-
-                    <div>
-                      <button onClick={() => { setOrderIdQuery(""); setSelectedStatuses([]); setSelectedStatus(""); setPage(0); void loadOrders({ page: 0, size: pageSize, sort }); }} className="ml-2 rounded-2xl border px-3 py-2 text-sm">Clear</button>
-                    </div>
+                    
                   </div>
 
                   <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
@@ -588,8 +574,8 @@ export default function AdminPage() {
                   <div className="flex items-center justify-between">
                     <div className="text-sm text-slate-600">Page {page+1} of {totalPages}</div>
                     <div className="flex items-center gap-2">
-                      <button disabled={page <= 0} onClick={() => { const np = Math.max(0, page-1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize, sort }); }} className="rounded-2xl border px-3 py-1 text-sm">Prev</button>
-                      <button disabled={page+1 >= totalPages} onClick={() => { const np = Math.min(totalPages-1, page+1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize, sort }); }} className="rounded-2xl border px-3 py-1 text-sm">Next</button>
+                      <button disabled={page <= 0} onClick={() => { const np = Math.max(0, page-1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize }); }} className="rounded-2xl border px-3 py-1 text-sm">Prev</button>
+                      <button disabled={page+1 >= totalPages} onClick={() => { const np = Math.min(totalPages-1, page+1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize }); }} className="rounded-2xl border px-3 py-1 text-sm">Next</button>
                     </div>
                   </div>
                 </section>
