@@ -18,45 +18,89 @@ type InventoryRecord = {
   boardGameName: string;
 };
 
+type GameSearchResult = {
+  id: number;
+  name: string;
+};
+
+type OrderItem = {
+  boardGameName?: string;
+  boardGameId?: number;
+  pricePerPiece?: number;
+  quantity?: number;
+};
+
+type Order = {
+  id: number;
+  date?: string;
+  returnDate?: string;
+  userDisplayName?: string;
+  username?: string;
+  items?: OrderItem[];
+  statusName?: string;
+};
+
+type Status = {
+  id: number;
+  name?: string;
+};
+
+type InventoryApiRecord = {
+  id: number;
+  quantity: number;
+  pricePerPiecePerDay?: number | string;
+  boardGameId: number;
+  boardGameName?: string;
+};
+
+type ReportGame = {
+  id?: number | string;
+  name?: string;
+  rentalCount?: number | string;
+};
+
+type ReportCategory = {
+  name?: string;
+  count?: number | string;
+};
+
+type WarehouseStats = {
+  totalGamesCount: number;
+  totalInventoryCapacity: number;
+  currentlyRentedCount: number;
+  rentedPercentage: string;
+  outOfStockCount: number;
+};
+
+type PeriodicReport = {
+  unrentedGames: { id: number; name: string; rentalCount: number }[];
+  popularCategories: { name: string; count: number }[];
+  periodBestsellers: { id: number; name: string; rentalCount: number }[];
+  totalRevenue: string;
+};
+
 export default function AdminPage() {
   const { data: session, status } = useSession();
   const [games, setGames] = useState<BoardGameOption[]>([]);
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
   const [activeTab, setActiveTab] = useState<"orders" | "inventory">("orders");
-  const [orders, setOrders] = useState<any[]>([]);
-  const [statuses, setStatuses] = useState<any[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [statuses, setStatuses] = useState<Status[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<number | "">("");
   const [newQuantity, setNewQuantity] = useState("1");
   const [newPrice, setNewPrice] = useState("0");
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (status !== "authenticated") {
-      return;
-    }
-
-    void loadAdminData();
-    if (activeTab === "orders") {
-      void loadOrders();
-      void loadStatuses();
-    }
-  }, [status, session?.accessToken]);
-
-  useEffect(() => {
-    if (status !== "authenticated") return;
-    if (activeTab === "orders") {
-      void loadOrders();
-      void loadStatuses();
-    }
-  }, [activeTab]);
+  const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null);
+  const [periodicReport, setPeriodicReport] = useState<PeriodicReport | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
-    const token = (session as any)?.accessToken as string | undefined;
+    const token = (session as { accessToken?: string } | null | undefined)?.accessToken;
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [session]);
 
@@ -82,7 +126,6 @@ export default function AdminPage() {
   // Debounced search for games
   useEffect(() => {
     if (searchQuery.trim() === "") {
-      setGames([]);
       return;
     }
 
@@ -103,11 +146,11 @@ export default function AdminPage() {
           throw new Error(`Search failed (${response.status})`);
         }
 
-        const data = await response.json();
-        const searchResults = data.content ?? (Array.isArray(data) ? data : []);
-        setGames(searchResults.map((game: any) => ({ id: game.id, name: game.name })));
-      } catch (err: any) {
-        if (err?.name !== "AbortError") {
+        const data = (await response.json()) as { content?: GameSearchResult[] } | GameSearchResult[];
+        const searchResults = Array.isArray(data) ? data : data.content ?? [];
+        setGames(searchResults.map((game) => ({ id: game.id, name: game.name })));
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
           handleError(err, "Failed to search for games.");
         }
       } finally {
@@ -121,7 +164,7 @@ export default function AdminPage() {
     };
   }, [searchQuery, getAuthHeaders, handleError]);
 
-  const loadAdminData = async () => {
+  const loadAdminData = useCallback(async () => {
     setLoading(true);
     setError(null);
     setSuccess(null);
@@ -137,10 +180,10 @@ export default function AdminPage() {
         throw new Error(`Failed to load inventory (${inventoryResponse.status})`);
       }
 
-      const inventoryData = await inventoryResponse.json();
+      const inventoryData = (await inventoryResponse.json()) as InventoryApiRecord[];
       setInventory(
         Array.isArray(inventoryData)
-          ? inventoryData.map((record: any) => ({
+          ? inventoryData.map((record) => ({
               id: record.id,
               quantity: record.quantity,
               pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
@@ -154,30 +197,100 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getAuthHeaders, handleError]);
 
-  const loadStatuses = async () => {
+  const formatDateTimeParam = (date: Date) => date.toISOString().split(".")[0];
+
+  const loadStats = useCallback(async () => {
+    setStatsLoading(true);
+    setError(null);
+
+    try {
+      const authHeaders = getAuthHeaders();
+      const [warehouseRes, reportRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/stats/warehouse`, { headers: { ...authHeaders } }),
+        fetch(
+          `${BACKEND_URL}/api/stats/periodic-report?from=${encodeURIComponent(
+            formatDateTimeParam(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
+          )}&to=${encodeURIComponent(formatDateTimeParam(new Date()))}`,
+          { headers: { ...authHeaders } }
+        ),
+      ]);
+
+      if (!warehouseRes.ok) {
+        throw new Error(`Failed to load warehouse stats (${warehouseRes.status})`);
+      }
+      if (!reportRes.ok) {
+        throw new Error(`Failed to load periodic report (${reportRes.status})`);
+      }
+
+      const warehouseData = (await warehouseRes.json()) as Partial<WarehouseStats>;
+      const reportData = (await reportRes.json()) as {
+        totalRevenue?: string;
+        unrentedGames?: ReportGame[];
+        periodBestsellers?: ReportGame[];
+        popularCategories?: ReportCategory[];
+      };
+
+      setWarehouseStats({
+        totalGamesCount: Number(warehouseData.totalGamesCount ?? 0),
+        totalInventoryCapacity: Number(warehouseData.totalInventoryCapacity ?? 0),
+        currentlyRentedCount: Number(warehouseData.currentlyRentedCount ?? 0),
+        rentedPercentage: String(warehouseData.rentedPercentage ?? "0%"),
+        outOfStockCount: Number(warehouseData.outOfStockCount ?? 0),
+      });
+      setPeriodicReport({
+        totalRevenue: String(reportData.totalRevenue ?? "0 CZK"),
+        unrentedGames: Array.isArray(reportData.unrentedGames)
+          ? reportData.unrentedGames.map((item) => ({
+              id: Number(item.id),
+              name: item.name ?? "Unknown",
+              rentalCount: Number(item.rentalCount ?? 0),
+            }))
+          : [],
+        periodBestsellers: Array.isArray(reportData.periodBestsellers)
+          ? reportData.periodBestsellers.map((item) => ({
+              id: Number(item.id),
+              name: item.name ?? "Unknown",
+              rentalCount: Number(item.rentalCount ?? 0),
+            }))
+          : [],
+        popularCategories: Array.isArray(reportData.popularCategories)
+          ? reportData.popularCategories.map((item) => ({
+              name: item.name ?? "Unknown",
+              count: Number(item.count ?? 0),
+            }))
+          : [],
+      });
+    } catch (err) {
+      handleError(err, "Unable to load statistics.");
+    } finally {
+      setStatsLoading(false);
+    }
+  }, [getAuthHeaders, handleError]);
+
+  const loadStatuses = useCallback(async () => {
     try {
       const authHeaders = getAuthHeaders();
       const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders } });
       if (!res.ok) throw new Error(`Failed to load statuses (${res.status})`);
       const data = await res.json();
       setStatuses(Array.isArray(data) ? data : []);
-    } catch (err) {
+    } catch {
       // ignore here; will be handled by main error area if needed
     }
-  };
+  }, [getAuthHeaders]);
 
-  const loadOrders = async () => {
+  const loadOrders = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const authHeaders = getAuthHeaders();
       const res = await fetch(`${BACKEND_URL}/orders`, { headers: { ...authHeaders } });
       if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
-      const data = await res.json();
-      const arr = Array.isArray(data) ? data : [];
-      arr.sort((a: any, b: any) => {
+      const data = (await res.json()) as Order[];
+      const arr = Array.isArray(data) ? [...data] : [];
+      arr.sort((a, b) => {
         const da = a?.date ? new Date(a.date).getTime() : 0;
         const db = b?.date ? new Date(b.date).getTime() : 0;
         return db - da;
@@ -188,10 +301,35 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [getAuthHeaders, handleError]);
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (status !== "authenticated") {
+      return;
+    }
+
+    void loadAdminData();
+    void loadStats();
+    if (activeTab === "orders") {
+      void loadOrders();
+      void loadStatuses();
+    }
+  }, [status, activeTab, loadAdminData, loadStats, loadOrders, loadStatuses]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    if (activeTab === "orders") {
+      void loadOrders();
+      void loadStatuses();
+    }
+  }, [activeTab, status, loadOrders, loadStatuses]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const updateOrderStatus = async (orderId: number, statusName: string) => {
-    const statusObj = statuses.find((s: any) => s.name?.toLowerCase() === statusName.toLowerCase());
+    const statusObj = statuses.find((s: Status) => s.name?.toLowerCase() === statusName.toLowerCase());
     if (!statusObj) {
       setError(`Status '${statusName}' not found.`);
       return;
@@ -249,6 +387,7 @@ export default function AdminPage() {
       }
 
       await loadAdminData();
+      await loadStats();
       setSelectedGameId("");
       setNewQuantity("1");
       setNewPrice("0");
@@ -282,6 +421,7 @@ export default function AdminPage() {
       }
 
       await loadAdminData();
+      await loadStats();
       setSuccess("Inventory record updated successfully!");
     } catch (err) {
       handleError(err, "Failed to save inventory.");
@@ -307,6 +447,7 @@ export default function AdminPage() {
       }
 
       setInventory((current) => current.filter((record) => record.id !== id));
+      await loadStats();
       setSuccess("Inventory record removed successfully!");
     } catch (err) {
       handleError(err, "Failed to remove inventory.");
@@ -327,7 +468,7 @@ export default function AdminPage() {
 
   const totalPieces = useMemo(() => inventory.reduce((sum, record) => sum + Number(record.quantity), 0), [inventory]);
   const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]);
-  const utilization = useMemo(() => (inventory.length ? Math.min(100, Math.round((inventory.length / (inventory.length + 3)) * 100)) : 0), [inventory]);
+  const [currentTime] = useState(() => Date.now());
 
   if (status === "loading") {
     return (
@@ -371,8 +512,16 @@ export default function AdminPage() {
             <div>
               <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Inventory & stats</div>
               <div className="space-y-3 rounded-3xl bg-slate-50 p-4">
-                <div className="text-sm font-semibold text-slate-900">Inventory Utilization</div>
-                <div className="text-lg font-semibold text-slate-900">{utilization}% of stock is currently rented out</div>
+                <div className="text-sm font-semibold text-slate-900">Warehouse snapshot</div>
+                <div className="mt-3 text-lg font-semibold text-slate-900">
+                  {warehouseStats ? `${warehouseStats.totalInventoryCapacity} total pieces` : statsLoading ? "Loading stats..." : "No stats available"}
+                </div>
+                <div className="grid gap-2 pt-3 text-sm text-slate-600">
+                  <div>Total games: {warehouseStats?.totalGamesCount ?? "—"}</div>
+                  <div>Rented now: {warehouseStats?.currentlyRentedCount ?? "—"}</div>
+                  <div>Rental utilization: {warehouseStats?.rentedPercentage ?? "—"}</div>
+                  <div>Out of stock: {warehouseStats?.outOfStockCount ?? "—"}</div>
+                </div>
               </div>
             </div>
 
@@ -427,8 +576,8 @@ export default function AdminPage() {
                             <tr key={o.id} className="border-t">
                               <td className="px-3 py-2">#{o.id}</td>
                               <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                              <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
-                              <td className="px-3 py-2">{new Date(o.date).toLocaleDateString()} - {new Date(o.returnDate).toLocaleDateString()}</td>
+                              <td className="px-3 py-2">{o.items?.map((it: OrderItem) => it.boardGameName || it.boardGameId).join(', ')}</td>
+                              <td className="px-3 py-2">{o.date ? new Date(o.date).toLocaleDateString() : '-'} - {o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
                               <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button></td>
                             </tr>
                           ))}
@@ -461,7 +610,7 @@ export default function AdminPage() {
                             <tr key={o.id} className="border-t">
                               <td className="px-3 py-2">#{o.id}</td>
                               <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                              <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
+                              <td className="px-3 py-2">{o.items?.map((it: OrderItem) => it.boardGameName || it.boardGameId).join(', ')}</td>
                               <td className="px-3 py-2">{o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
                               <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button></td>
                             </tr>
@@ -490,13 +639,13 @@ export default function AdminPage() {
                         </thead>
                         <tbody>
                           {orders.filter(o => (o.statusName||"").toLowerCase() === 'overdue').map(o => {
-                            const daysLate = o.returnDate ? Math.max(0, Math.ceil((Date.now() - new Date(o.returnDate).getTime()) / (1000*60*60*24))) : 0;
-                            const fee = (o.items || []).reduce((sum:any, it:any) => sum + (Number(it.pricePerPiece ?? 0) * (it.quantity ?? 1) * daysLate), 0);
+                            const daysLate = o.returnDate ? Math.max(0, Math.ceil((currentTime - new Date(o.returnDate).getTime()) / (1000*60*60*24))) : 0;
+                            const fee = (o.items || []).reduce((sum, it) => sum + (Number(it.pricePerPiece ?? 0) * (it.quantity ?? 1) * daysLate), 0);
                             return (
                               <tr key={o.id} className="border-t">
                                 <td className="px-3 py-2">#{o.id}</td>
                                 <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                                <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
+                                <td className="px-3 py-2">{o.items?.map((it: OrderItem) => it.boardGameName || it.boardGameId).join(', ')}</td>
                                 <td className="px-3 py-2">{o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
                                 <td className="px-3 py-2">{fee.toFixed(0)} CZK</td>
                                 <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button></td>
@@ -529,7 +678,11 @@ export default function AdminPage() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => {
-                      setSearchQuery(e.target.value);
+                      const value = e.target.value;
+                      setSearchQuery(value);
+                      if (!value.trim()) {
+                        setGames([]);
+                      }
                       if (selectedGameId) setSelectedGameId("");
                     }}
                     placeholder="Search for a game by name..."
@@ -595,6 +748,22 @@ export default function AdminPage() {
                   <p className="text-sm text-slate-500">Edit stock or price and save changes for each item.</p>
                 </div>
                 <div className="text-sm text-slate-600">{inventory.length} entries</div>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="rounded-3xl bg-white p-4 shadow-sm">
+                  <div className="text-sm font-semibold text-slate-900">30-day analytics</div>
+                  <div className="mt-3 text-sm text-slate-600">Revenue: {periodicReport?.totalRevenue ?? (statsLoading ? "Loading..." : "Unavailable")}</div>
+                  <div className="mt-3 text-sm text-slate-600">Top category: {periodicReport?.popularCategories[0]?.name ?? "—"}</div>
+                  <div className="mt-3 text-sm text-slate-600">Most rented: {periodicReport?.periodBestsellers[0]?.name ?? "—"}</div>
+                </div>
+                <div className="rounded-3xl bg-white p-4 shadow-sm">
+                  <div className="text-sm font-semibold text-slate-900">Unrented games</div>
+                  <div className="mt-3 text-sm text-slate-600">{periodicReport?.unrentedGames.length ?? 0} games have no rentals in the last 30 days.</div>
+                  {periodicReport?.unrentedGames.slice(0, 3).map((game) => (
+                    <div key={game.id} className="mt-3 text-sm text-slate-700">• {game.name}</div>
+                  ))}
+                </div>
               </div>
 
               <div className="overflow-x-auto">
