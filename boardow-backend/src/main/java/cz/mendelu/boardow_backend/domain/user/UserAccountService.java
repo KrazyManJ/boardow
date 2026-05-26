@@ -1,6 +1,5 @@
 package cz.mendelu.boardow_backend.domain.user;
 
-import com.nimbusds.jwt.JWT;
 import cz.mendelu.boardow_backend.domain.user.dto.ProfileUpdateRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,10 +47,7 @@ public class UserAccountService {
     @Cacheable(value = "userProfiles", key = "#jwtUser.username")
     public UserInfo getProfile(JwtUser jwtUser) {
         Optional<UserAccount> opt = userAccountRepository.findByUsername(jwtUser.getUsername());
-        if (opt.isPresent()) {
-            return UserInfo.from(opt.get());
-        }
-        return jwtUser.toUserInfo();
+        return opt.map(UserInfo::from).orElseGet(jwtUser::toUserInfo);
     }
 }
 
