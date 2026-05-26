@@ -32,11 +32,31 @@ type InventoryCardData = BoardGame & {
   pricePerPiecePerDay: number;
 };
 
-const trendingItems = [
-  { rank: 1, name: "Gloomhaven", rented: 42 },
-  { rank: 2, name: "Wingspan", rented: 38 },
-  { rank: 3, name: "Catan", rented: 35 },
-];
+type Bestseller = {
+  id: number;
+  name: string;
+  rentalCount: number;
+};
+
+type InventoryApiItem = {
+  id?: number;
+  boardGameId?: number;
+  boardGameName?: string;
+  quantity?: number;
+  pricePerPiecePerDay?: number | string;
+};
+
+type InventoryPageResponse = {
+  content?: InventoryApiItem[];
+  totalPages?: number;
+  totalElements?: number;
+};
+
+type BestsellerApiItem = {
+  id?: number | string;
+  name?: string;
+  rentalCount?: number | string;
+};
 
 const placeholderFilters = ["Strategy", "Party", "Family", "Cooperative", "Card Game"];
 
@@ -51,6 +71,9 @@ export default function Home() {
   const PAGE_SIZE = 6;
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [bestSellers, setBestSellers] = useState<Bestseller[]>([]);
+  const [trendingLoading, setTrendingLoading] = useState(true);
+  const [trendingError, setTrendingError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,14 +88,14 @@ export default function Home() {
           throw new Error(`Could not load inventory (${inventoryResponse.status})`);
         }
 
-        const inventoryPage = await inventoryResponse.json();
-        const content: any[] = inventoryPage.content || [];
+        const inventoryPage = (await inventoryResponse.json()) as InventoryPageResponse;
+        const content = Array.isArray(inventoryPage.content) ? inventoryPage.content : [];
 
-        const mergedCards: InventoryCardData[] = content.map((rec: any) => ({
-          id: rec.boardGameId,
+        const mergedCards: InventoryCardData[] = content.map((rec) => ({
+          id: Number(rec.boardGameId ?? 0),
           name: rec.boardGameName ?? "Unknown",
-          inventoryId: rec.id,
-          quantity: rec.quantity ?? 0,
+          inventoryId: Number(rec.id ?? 0),
+          quantity: Number(rec.quantity ?? 0),
           pricePerPiecePerDay: Number(rec.pricePerPiecePerDay ?? 0),
         }));
 
@@ -94,6 +117,45 @@ export default function Home() {
     return () => controller.abort();
   }, [currentPage]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadBestSellers() {
+      setTrendingLoading(true);
+      setTrendingError(null);
+
+      try {
+        const response = await fetch(`${BACKEND_URL}/api/stats/bestsellers`, { signal: controller.signal });
+        if (!response.ok) {
+          throw new Error(`Could not load trending games (${response.status})`);
+        }
+
+        const data = (await response.json()) as unknown;
+        const sellers = Array.isArray(data)
+          ? data.slice(0, 10).map((item) => {
+              const seller = item as BestsellerApiItem;
+              return {
+                id: Number(seller.id ?? 0),
+                name: seller.name ?? "Unknown",
+                rentalCount: Number(seller.rentalCount ?? 0),
+              };
+            })
+          : [];
+
+        setBestSellers(sellers);
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+          setTrendingError(err instanceof Error ? err.message : "Unknown error");
+        }
+      } finally {
+        setTrendingLoading(false);
+      }
+    }
+
+    void loadBestSellers();
+    return () => controller.abort();
+  }, []);
+
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
       <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -108,15 +170,29 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
-            {trendingItems.map((item) => (
-              <div key={item.rank} className="rounded-3xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
-                <div className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">{item.rank}. Top rented</div>
-                <div className="mt-4 text-xl font-semibold text-slate-900">{item.name}</div>
-                <div className="mt-3 text-sm text-slate-600">Rented {item.rented} times</div>
-              </div>
-            ))}
+          <div className="mb-4 text-sm text-slate-500">
+            {trendingLoading && "Loading trending games..."}
+            {!trendingLoading && trendingError && `Unable to load trending games: ${trendingError}`}
+            {!trendingLoading && !trendingError && bestSellers.length > 0 && "Top rentals for the week"}
+            {!trendingLoading && !trendingError && bestSellers.length === 0 && "No trending games available yet."}
           </div>
+          {trendingLoading ? (
+            <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5 text-center text-slate-500">Loading trending games...</div>
+          ) : trendingError ? (
+            <div className="rounded-3xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">Unable to load trending games: {trendingError}</div>
+          ) : bestSellers.length === 0 ? (
+            <div className="rounded-3xl border border-slate-200 bg-slate-50 p-5 text-slate-500">No trending games found.</div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {bestSellers.slice(0, 3).map((item, idx) => (
+                <div key={item.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
+                  <div className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">{idx + 1}. Top rented</div>
+                  <div className="mt-4 text-xl font-semibold text-slate-900">{item.name}</div>
+                  <div className="mt-3 text-sm text-slate-600">Rented {item.rentalCount} times</div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="grid gap-6 lg:grid-cols-[320px_1fr]">
