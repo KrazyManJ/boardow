@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { signIn, useSession } from "next-auth/react";
+import Link from "next/link";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
 
@@ -683,7 +684,9 @@ export default function AdminPage() {
                     {inventory.map((record) => (
                       <tr key={record.id} className="border-b border-slate-200 last:border-b-0">
                         <td className="px-4 py-3">#{record.id.toString().padStart(3, "0")}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900">{record.boardGameName}</td>
+                        <td className="px-4 py-3 font-medium text-slate-900">
+                          <Link href={`/game/${record.boardGameId}`} className="text-amber-600 hover:underline">{record.boardGameName}</Link>
+                        </td>
                         <td className="px-4 py-3">
                           <input
                             type="number"

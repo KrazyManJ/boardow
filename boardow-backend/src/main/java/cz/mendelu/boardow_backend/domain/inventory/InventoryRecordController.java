@@ -57,6 +57,20 @@ public class InventoryRecordController {
         return inventoryRecordService.getById(id);
     }
 
+    @GetMapping("/by-game/{gameId}")
+    @Operation(
+            summary = "Get inventory record by board game id",
+            description = "Returns the first inventory record for the given board game id",
+            responses = {
+                    @ApiResponse(responseCode = "200", description = "Inventory record found",
+                            content = @Content(schema = @Schema(implementation = InventoryRecordDTO.class))),
+                    @ApiResponse(responseCode = "404", description = "Inventory record not found", content = @Content)
+            }
+    )
+    public InventoryRecordDTO getByGameId(@Parameter(description = "Board game identifier", required = true, example = "1") @PathVariable("gameId") Long gameId) {
+        return inventoryRecordService.getByBoardGameId(gameId);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(

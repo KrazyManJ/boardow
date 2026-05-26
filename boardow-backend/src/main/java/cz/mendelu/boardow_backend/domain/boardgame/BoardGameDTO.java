@@ -34,21 +34,41 @@ public class BoardGameDTO {
     @Schema(description = "Year the game was published", example = "1995")
     private String yearPublished;
 
+    @Schema(description = "Minimum recommended age", example = "10")
+    private String minAge;
+
+    @Schema(description = "Category or categories of the game", example = "Strategy, Family")
+    private String category;
+
     @Schema(description = "Average rating of the game", example = "8.2")
     private String averageRating;
+
+    @Schema(description = "Inventory record id (if available)")
+    private Long inventoryId;
+
+    @Schema(description = "Price per piece per day from inventory")
+    private java.math.BigDecimal pricePerPiecePerDay;
+
+    @Schema(description = "Available quantity in inventory")
+    private Integer stock;
 
     public static BoardGameDTO fromEntity(BoardGame game) {
         if (game == null) return null;
         return new BoardGameDTO(
-                game.getId(),
-                game.getDetailsName(),
-                game.getDetailsThumbnail(),
-                game.getDetailsDescription(),
-                game.getDetailsMinPlayers(),
-                game.getDetailsMaxPlayers(),
-                game.getDetailsPlayingTime(),
-                game.getDetailsYearPublished(),
-                game.getStatsAverage()
+            game.getId(),
+            game.getDetailsName(),
+            game.getDetailsThumbnail(),
+            game.getDetailsDescription(),
+            game.getDetailsMinPlayers(),
+            game.getDetailsMaxPlayers(),
+            game.getDetailsPlayingTime(),
+            game.getDetailsYearPublished(),
+            game.getDetailsMinAge(),
+            game.getAttributesBoardgameCategory(),
+            game.getStatsAverage(),
+            null,
+            null,
+            null
         );
     }
 }
