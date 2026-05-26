@@ -23,4 +23,13 @@ public class AddressInfo {
         addressInfo.setStreetNumber(address.getStreetNumber());
         return addressInfo;
     }
+
+    public Address toAddress() {
+        Address address = new Address();
+        address.setStreet(street);
+        address.setCity(city);
+        address.setZipCode(zipCode);
+        address.setStreetNumber(streetNumber);
+        return address;
+    }
 }
