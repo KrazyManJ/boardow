@@ -62,7 +62,6 @@ public class InventoryRecordService {
 
         InventoryRecord saved = inventoryRecordRepository.save(inventoryRecord);
         InventoryRecordDTO out = InventoryRecordDTO.fromEntity(saved);
-        // Evict list after commit and put single entry
         CacheUtils.evictAllAfterCommit(cacheManager, "inventoryRecords");
         CacheUtils.putAfterCommit(cacheManager, "inventoryRecords", saved.getId(), out);
         return out;
@@ -79,7 +78,6 @@ public class InventoryRecordService {
         mapRequestToEntity(inventoryRecord, dto);
         InventoryRecord updated = inventoryRecordRepository.save(inventoryRecord);
         InventoryRecordDTO out = InventoryRecordDTO.fromEntity(updated);
-        // Evict specific id and list after commit
         CacheUtils.evictAfterCommit(cacheManager, "inventoryRecords", id);
         CacheUtils.evictAllAfterCommit(cacheManager, "inventoryRecords");
         CacheUtils.putAfterCommit(cacheManager, "inventoryRecords", id, out);

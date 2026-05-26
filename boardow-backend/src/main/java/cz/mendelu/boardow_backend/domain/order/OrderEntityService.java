@@ -7,6 +7,7 @@ import cz.mendelu.boardow_backend.domain.order.dto.CreateOrderResponse;
 import cz.mendelu.boardow_backend.domain.order.dto.UpdateStatusRequest;
 import cz.mendelu.boardow_backend.domain.user.UserAccount;
 import cz.mendelu.boardow_backend.domain.user.UserAccountRepository;
+import cz.mendelu.boardow_backend.utils.CacheUtils;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.CacheManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,6 +34,7 @@ public class OrderEntityService {
     private final BoardGameOrderRepository boardGameOrderRepository;
     private final InventoryRecordRepository inventoryRecordRepository;
     private final UserAccountRepository userAccountRepository;
+    private final CacheManager cacheManager;
 
     public CreateOrderResponse createOrder(CreateOrderRequest request, String username) {
         log.info("Creating order for user {} with {} items, returnDate={}", username, request.getItems() == null ? 0 : request.getItems().size(), request.getReturnDate());
@@ -49,6 +52,7 @@ public class OrderEntityService {
             }
 
             log.info("Order created with id={}", order.getId());
+            CacheUtils.evictAllAfterCommit(cacheManager, "orders");
             return new CreateOrderResponse(order.getId());
         } catch (Exception ex) {
             log.error("Failed to create order for user {}", username, ex);
@@ -142,6 +146,7 @@ public class OrderEntityService {
         return result;
     }
 
+    @Cacheable(value = "orders", key = "#statusName")
     public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersByStatus(String statusName) {
         var orders = orderEntityRepository.findByStatus_Name(statusName);
         var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
@@ -149,6 +154,7 @@ public class OrderEntityService {
         return result;
     }
 
+    @Cacheable("orders")
     public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getAllOrders() {
         var orders = new java.util.ArrayList<OrderEntity>();
         orderEntityRepository.findAll().forEach(orders::add);
@@ -191,8 +197,10 @@ public class OrderEntityService {
         Status status = statusRepository.findById(req.getStatusId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Status not found: " + req.getStatusId()));
-        order.setStatus(status);
-        return orderEntityRepository.save(order);
+         order.setStatus(status);
+         var result = orderEntityRepository.save(order);
+         CacheUtils.evictAllAfterCommit(cacheManager, "orders");
+         return result;
     }
 
     @Cacheable("statuses")
@@ -200,6 +208,7 @@ public class OrderEntityService {
         return StreamSupport.stream(statusRepository.findAll().spliterator(), false).toList();
     }
 
+    @Cacheable(value = "orders", key = "'overdue'")
     public List<OrderEntity> getOverdueOrders() {
         return orderEntityRepository.findByStatus_Name("overdue");
     }

@@ -17,7 +17,14 @@ public class CacheConfig {
 
     @Bean
     public CacheManager cacheManager() {
-        CaffeineCacheManager manager = new CaffeineCacheManager("boardgames", "inventoryRecords", "users", "statuses");
+        CaffeineCacheManager manager = new CaffeineCacheManager(
+                "boardgames",
+                "inventoryRecords",
+                "users",
+                "userProfiles",
+                "statuses",
+                "orders"
+        );
         manager.setCaffeine(caffeineCacheBuilder());
         return manager;
     }
