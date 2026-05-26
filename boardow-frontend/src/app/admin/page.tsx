@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { signIn, useSession } from "next-auth/react";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
@@ -25,6 +25,14 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<"orders" | "inventory">("orders");
   const [orders, setOrders] = useState<any[]>([]);
   const [statuses, setStatuses] = useState<any[]>([]);
+  const [orderIdQuery, setOrderIdQuery] = useState<string>("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [selectedStatus, setSelectedStatus] = useState<string>("");
+  const [sort, setSort] = useState<string>("date,desc");
+  const [page, setPage] = useState<number>(0);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const skipAutoApplyRef = useRef(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<number | "">("");
@@ -50,13 +58,15 @@ export default function AdminPage() {
   useEffect(() => {
     if (status !== "authenticated") return;
     if (activeTab === "orders") {
-      void loadOrders();
+      void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page, size: pageSize, sort });
       void loadStatuses();
     }
   }, [activeTab]);
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
-    const token = (session as any)?.accessToken as string | undefined;
+    const maybeAccess = (session as any)?.accessToken as string | undefined;
+    const maybeId = (session as any)?.idToken as string | undefined;
+    const token = maybeAccess ?? maybeId;
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [session]);
 
@@ -130,6 +140,7 @@ export default function AdminPage() {
       const authHeaders = getAuthHeaders();
       const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, {
         headers: { ...authHeaders },
+        credentials: "include",
       });
 
       if (!inventoryResponse.ok) {
@@ -163,7 +174,7 @@ export default function AdminPage() {
   const loadStatuses = async () => {
     try {
       const authHeaders = getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders } });
+      const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders }, credentials: "include" });
       if (!res.ok) throw new Error(`Failed to load statuses (${res.status})`);
       const data = await res.json();
       setStatuses(Array.isArray(data) ? data : []);
@@ -172,27 +183,79 @@ export default function AdminPage() {
     }
   };
 
-  const loadOrders = async () => {
+  const loadOrders = async (opts?: { orderId?: string; statuses?: string[]; page?: number; size?: number }) => {
     setLoading(true);
     setError(null);
     try {
       const authHeaders = getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/orders`, { headers: { ...authHeaders } });
+      const params = new URLSearchParams();
+      if (opts?.orderId) params.append("orderId", opts.orderId);
+      if (opts?.statuses && opts.statuses.length) params.append("status", opts.statuses.join(","));
+      params.append("page", String(opts?.page ?? page));
+      params.append("size", String(opts?.size ?? pageSize));
+      params.append("sort", String((opts as any)?.sort ?? sort));
+
+      const res = await fetch(`${BACKEND_URL}/orders?${params.toString()}`, { headers: { ...authHeaders }, credentials: "include" });
       if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
       const data = await res.json();
-      const arr = Array.isArray(data) ? data : [];
-      arr.sort((a: any, b: any) => {
+
+      let items: any[] = [];
+      if (Array.isArray(data)) {
+        items = data;
+        setTotalPages(1);
+        setPage(0);
+      } else if (Array.isArray(data.content)) {
+        items = data.content;
+        setTotalPages(typeof data.totalPages === 'number' ? data.totalPages : 1);
+        setPage(typeof data.number === 'number' ? data.number : 0);
+      } else {
+        items = [];
+        setTotalPages(1);
+        setPage(0);
+      }
+
+      items.sort((a: any, b: any) => {
         const da = a?.date ? new Date(a.date).getTime() : 0;
         const db = b?.date ? new Date(b.date).getTime() : 0;
         return db - da;
       });
-      setOrders(arr);
+      setOrders(items);
     } catch (err) {
       handleError(err, "Unable to load orders.");
     } finally {
       setLoading(false);
     }
   };
+
+  // Debounced incremental search for order ID: when user types numbers, automatically search
+  useEffect(() => {
+    if (orderIdQuery.trim() === "") return;
+    const prefix = orderIdQuery.trim();
+    if (!/^[0-9]+$/.test(prefix)) return; // non-numeric -> don't auto search
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void loadOrders({ orderId: prefix, statuses: selectedStatus ? [selectedStatus] : [], page: 0, size: pageSize, sort });
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [orderIdQuery, selectedStatus, pageSize, sort]);
+
+  // Auto-apply status and sort changes (debounced), skip initial mount
+  useEffect(() => {
+    if (skipAutoApplyRef.current) {
+      skipAutoApplyRef.current = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPage(0);
+      void loadOrders({ orderId: orderIdQuery || undefined, statuses: selectedStatus ? [selectedStatus] : [], page: 0, size: pageSize, sort });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [selectedStatus, sort]);
+
 
   const updateOrderStatus = async (orderId: number, statusName: string) => {
     const statusObj = statuses.find((s: any) => s.name?.toLowerCase() === statusName.toLowerCase());
@@ -207,6 +270,7 @@ export default function AdminPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ statusId: statusObj.id }),
+        credentials: "include",
       });
       if (!res.ok) throw new Error(`Failed to update order (${res.status})`);
       await loadOrders();
@@ -215,6 +279,42 @@ export default function AdminPage() {
       handleError(err, "Failed to update order status.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const [orderDetails, setOrderDetails] = useState<any | null>(null);
+  const loadOrderById = async (id: number) => {
+    setError(null);
+    try {
+      const authHeaders = getAuthHeaders();
+      const res = await fetch(`${BACKEND_URL}/orders/${id}`, { headers: { ...authHeaders }, credentials: "include" });
+      if (!res.ok) throw new Error(`Failed to load order (${res.status})`);
+      const data = await res.json();
+      setOrderDetails(data);
+    } catch (err) {
+      handleError(err, "Failed to load order details.");
+    }
+  };
+
+  const loadOverdueFromBackend = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const authHeaders = getAuthHeaders();
+      const res = await fetch(`${BACKEND_URL}/orders/overdue`, { headers: { ...authHeaders }, credentials: "include" });
+      if (!res.ok) throw new Error(`Failed to load overdue orders (${res.status})`);
+      const data = await res.json();
+      const arr = Array.isArray(data) ? data : [];
+      arr.sort((a: any, b: any) => {
+        const da = a?.date ? new Date(a.date).getTime() : 0;
+        const db = b?.date ? new Date(b.date).getTime() : 0;
+        return db - da;
+      });
+      setOrders(arr);
+    } catch (err) {
+      handleError(err, "Unable to load overdue orders.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -246,6 +346,7 @@ export default function AdminPage() {
           quantity: quantityValue,
           pricePerPiecePerDay: priceValue,
         }),
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -279,6 +380,7 @@ export default function AdminPage() {
           quantity: Number(record.quantity),
           pricePerPiecePerDay: Number(record.pricePerPiecePerDay),
         }),
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -304,6 +406,7 @@ export default function AdminPage() {
       const response = await fetch(`${BACKEND_URL}/inventory/${id}`, {
         method: "DELETE",
         headers: { ...authHeaders },
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -408,107 +511,85 @@ export default function AdminPage() {
                   <h2 className="text-2xl font-semibold text-slate-900">Orders</h2>
                   <p className="text-sm text-slate-500">Manage orders: ship, mark returned, and resolve overdue.</p>
                 </div>
+                {error ? (
+                  <div className="rounded-3xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div>
+                ) : null}
+
+                {success ? (
+                  <div className="rounded-3xl bg-emerald-50 p-4 text-sm text-emerald-700">{success}</div>
+                ) : null}
+
+                <div className="mb-4 flex items-center justify-end">
+                  {/* Refresh button removed per request */}
+                </div>
 
                 <section className="space-y-6">
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <div className="text-lg font-semibold">ORDERS TO SHIP</div>
-                      <div className="text-sm text-slate-600">Status: paid</div>
-                    </div>
-                    <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
-                      <table className="min-w-full text-sm text-slate-700">
-                        <thead>
-                          <tr>
-                            <th className="px-3 py-2 text-left font-semibold">ID</th>
-                            <th className="px-3 py-2 text-left font-semibold">User</th>
-                            <th className="px-3 py-2 text-left font-semibold">Game</th>
-                            <th className="px-3 py-2 text-left font-semibold">Dates</th>
-                            <th className="px-3 py-2 text-left font-semibold">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {orders.filter(o => (o.statusName||"").toLowerCase() === "paid").map(o => (
-                            <tr key={o.id} className="border-t">
-                              <td className="px-3 py-2">#{o.id}</td>
-                              <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                              <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
-                              <td className="px-3 py-2">{new Date(o.date).toLocaleDateString()} - {new Date(o.returnDate).toLocaleDateString()}</td>
-                              <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="block">
+                      <div className="text-sm font-medium text-slate-700">Order ID</div>
+                      <input type="text" value={orderIdQuery} onChange={(e)=>setOrderIdQuery(e.target.value)} placeholder="Search by order id" className="mt-2 rounded-2xl border border-slate-300 px-3 py-2 text-sm outline-none" />
+                    </label>
+
+                    <label className="block">
+                      <div className="text-sm font-medium text-slate-700">Status</div>
+                      <select value={selectedStatus} onChange={(e) => { setSelectedStatus(e.target.value); setSelectedStatuses(e.target.value ? [e.target.value] : []); }} className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none">
+                        <option value="">All</option>
+                        {statuses.map((s:any)=>(<option key={s.id} value={s.name}>{s.name}</option>))}
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <div className="text-sm font-medium text-slate-700">Sort</div>
+                      <select value={sort} onChange={(e) => setSort(e.target.value)} className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none">
+                        <option value="date,desc">Date (newest)</option>
+                        <option value="date,asc">Date (oldest)</option>
+                        <option value="id,asc">ID (asc)</option>
+                        <option value="id,desc">ID (desc)</option>
+                      </select>
+                    </label>
+
+                    <div>
+                      <button onClick={() => { setOrderIdQuery(""); setSelectedStatuses([]); setSelectedStatus(""); setPage(0); void loadOrders({ page: 0, size: pageSize, sort }); }} className="ml-2 rounded-2xl border px-3 py-2 text-sm">Clear</button>
                     </div>
                   </div>
 
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <div className="text-lg font-semibold">ACTIVE & SHIPPED</div>
-                      <div className="text-sm text-slate-600">Status: sent / delivered</div>
-                    </div>
-                    <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
-                      <table className="min-w-full text-sm text-slate-700">
-                        <thead>
-                          <tr>
-                            <th className="px-3 py-2 text-left font-semibold">ID</th>
-                            <th className="px-3 py-2 text-left font-semibold">User</th>
-                            <th className="px-3 py-2 text-left font-semibold">Game</th>
-                            <th className="px-3 py-2 text-left font-semibold">Expected Return</th>
-                            <th className="px-3 py-2 text-left font-semibold">Action</th>
+                  <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
+                    <table className="min-w-full text-sm text-slate-700">
+                      <thead>
+                        <tr>
+                          <th className="px-3 py-2 text-left font-semibold">ID</th>
+                          <th className="px-3 py-2 text-left font-semibold">User</th>
+                          <th className="px-3 py-2 text-left font-semibold">Game</th>
+                          <th className="px-3 py-2 text-left font-semibold">Dates</th>
+                          <th className="px-3 py-2 text-left font-semibold">Status</th>
+                          <th className="px-3 py-2 text-left font-semibold">Action</th>
+                          <th className="px-3 py-2 text-left font-semibold">Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orders.map(o => (
+                          <tr key={o.id} className="border-t">
+                            <td className="px-3 py-2">#{o.id}</td>
+                            <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
+                            <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
+                            <td className="px-3 py-2">{o.date ? new Date(o.date).toLocaleDateString() : '-'} - {o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
+                            <td className="px-3 py-2">{o.statusName || '-'}</td>
+                            <td className="px-3 py-2">
+                              {((o.statusName||"").toLowerCase() === 'paid') && (<button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button>)}
+                              {((o.statusName||"").toLowerCase() === 'sent') && (<button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button>)}
+                            </td>
+                            <td className="px-3 py-2"><button onClick={() => void loadOrderById(o.id)} className="text-sm text-slate-600">Details</button></td>
                           </tr>
-                        </thead>
-                        <tbody>
-                          {orders.filter(o => {
-                            const s = (o.statusName||"").toLowerCase();
-                            return s === 'sent' || s === 'delivered';
-                          }).map(o => (
-                            <tr key={o.id} className="border-t">
-                              <td className="px-3 py-2">#{o.id}</td>
-                              <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                              <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
-                              <td className="px-3 py-2">{o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
-                              <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
 
-                  <div>
-                    <div className="mb-2 flex items-center justify-between">
-                      <div className="text-lg font-semibold">OVERDUE ORDERS</div>
-                      <div className="text-sm text-slate-600">Status: overdue</div>
-                    </div>
-                    <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
-                      <table className="min-w-full text-sm text-slate-700">
-                        <thead>
-                          <tr>
-                            <th className="px-3 py-2 text-left font-semibold">ID</th>
-                            <th className="px-3 py-2 text-left font-semibold">User</th>
-                            <th className="px-3 py-2 text-left font-semibold">Game</th>
-                            <th className="px-3 py-2 text-left font-semibold">Expected Return</th>
-                            <th className="px-3 py-2 text-left font-semibold">Late Fee</th>
-                            <th className="px-3 py-2 text-left font-semibold">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {orders.filter(o => (o.statusName||"").toLowerCase() === 'overdue').map(o => {
-                            const daysLate = o.returnDate ? Math.max(0, Math.ceil((Date.now() - new Date(o.returnDate).getTime()) / (1000*60*60*24))) : 0;
-                            const fee = (o.items || []).reduce((sum:any, it:any) => sum + (Number(it.pricePerPiece ?? 0) * (it.quantity ?? 1) * daysLate), 0);
-                            return (
-                              <tr key={o.id} className="border-t">
-                                <td className="px-3 py-2">#{o.id}</td>
-                                <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                                <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
-                                <td className="px-3 py-2">{o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
-                                <td className="px-3 py-2">{fee.toFixed(0)} CZK</td>
-                                <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button></td>
-                              </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-slate-600">Page {page+1} of {totalPages}</div>
+                    <div className="flex items-center gap-2">
+                      <button disabled={page <= 0} onClick={() => { const np = Math.max(0, page-1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize, sort }); }} className="rounded-2xl border px-3 py-1 text-sm">Prev</button>
+                      <button disabled={page+1 >= totalPages} onClick={() => { const np = Math.min(totalPages-1, page+1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize, sort }); }} className="rounded-2xl border px-3 py-1 text-sm">Next</button>
                     </div>
                   </div>
                 </section>
@@ -664,6 +745,18 @@ export default function AdminPage() {
               </div>
             </div>
             </> )}
+            {orderDetails && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center">
+                <div className="absolute inset-0 bg-black opacity-40" onClick={() => setOrderDetails(null)} />
+                <div className="relative z-10 max-h-[80vh] w-[900px] overflow-auto rounded-2xl bg-white p-6 shadow-lg">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-semibold">Order #{orderDetails.id}</h3>
+                    <button onClick={() => setOrderDetails(null)} className="text-sm text-slate-500">Close</button>
+                  </div>
+                  <pre className="mt-4 max-h-[70vh] overflow-auto text-sm text-slate-800">{JSON.stringify(orderDetails, null, 2)}</pre>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>
