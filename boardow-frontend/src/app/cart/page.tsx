@@ -122,9 +122,15 @@ export default function CartPage() {
 
       if (!res.ok) throw new Error(`Could not create order (${res.status})`);
 
-      // success
+      // parse created order id and redirect to mock payment
+      const created = await res.json().catch(() => null);
+      const orderId = created?.orderId ?? created?.order_id ?? null;
       clear();
-      router.push("/");
+      if (orderId) {
+        router.push(`/pay/${orderId}`);
+      } else {
+        router.push("/");
+      }
     } catch (err: any) {
       setOrderError(err?.message ?? String(err));
     } finally {

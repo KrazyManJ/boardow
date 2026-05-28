@@ -20,10 +20,13 @@ public class BoardGameService {
 
     private final BoardGameRepository boardGameRepository;
     private final CacheManager cacheManager;
+    private final cz.mendelu.boardow_backend.domain.inventory.InventoryRecordRepository inventoryRecordRepository;
 
-    public BoardGameService(BoardGameRepository boardGameRepository, CacheManager cacheManager) {
+    public BoardGameService(BoardGameRepository boardGameRepository, CacheManager cacheManager,
+                            cz.mendelu.boardow_backend.domain.inventory.InventoryRecordRepository inventoryRecordRepository) {
         this.boardGameRepository = boardGameRepository;
         this.cacheManager = cacheManager;
+        this.inventoryRecordRepository = inventoryRecordRepository;
     }
 
     @Transactional
@@ -53,7 +56,14 @@ public class BoardGameService {
     public BoardGameDTO getById(Long id) {
         BoardGame game = boardGameRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "BoardGame not found: " + id));
-        return BoardGameDTO.fromEntity(game);
+        BoardGameDTO dto = BoardGameDTO.fromEntity(game);
+        // try to find an inventory record and populate inventory fields
+        inventoryRecordRepository.findFirstByBoardGame_Id(id).ifPresent(inv -> {
+            dto.setInventoryId(inv.getId());
+            dto.setPricePerPiecePerDay(inv.getPricePerPiecePerDay());
+            dto.setStock(inv.getQuantity());
+        });
+        return dto;
     }
 
     public BoardGameDTO create(BoardGameCreateDTO dto) {

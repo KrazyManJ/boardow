@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useCart } from "@/components/providers/CartProvider";
 import { useFederatedLogout } from "@/hooks/useFederatedLogout";
 import { signIn, useSession } from "next-auth/react";
@@ -243,12 +244,14 @@ export default function Home() {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {inventoryCards.map((card) => (
                   <div key={card.inventoryId} className="rounded-3xl border border-slate-200 bg-slate-50 p-5 shadow-sm">
-                    <div className="h-40 rounded-3xl bg-slate-200" />
-                    <div className="mt-4 space-y-2">
-                      <div className="text-lg font-semibold text-slate-900">{card.name}</div>
-                      <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
-                      <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
-                    </div>
+                    <Link href={`/game/${card.id}`} className="block">
+                      <div className="h-40 rounded-3xl bg-slate-200" />
+                      <div className="mt-4 space-y-2">
+                        <div className="text-lg font-semibold text-slate-900 hover:underline">{card.name}</div>
+                        <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
+                        <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
+                      </div>
+                    </Link>
                         {(() => {
                           const inCart = cartItems.find((ci) => ci.inventoryId === card.inventoryId);
                           const inCartQty = inCart ? inCart.quantity : 0;

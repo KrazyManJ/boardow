@@ -163,6 +163,27 @@ public class OrderEntityService {
         return result;
     }
 
+    public org.springframework.data.domain.Page<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersPage(String orderId, java.util.List<String> statuses, org.springframework.data.domain.Pageable pageable) {
+        // If orderId provided, perform prefix search (allows incremental searching while typing numbers)
+        if (orderId != null && !orderId.isBlank()) {
+            String prefix = orderId.trim();
+            // only digits are useful for id search; if prefix contains non-digits, return empty page
+            if (!prefix.chars().allMatch(Character::isDigit)) {
+                return new org.springframework.data.domain.PageImpl<>(java.util.List.of(), pageable, 0);
+            }
+            var pageRes = orderEntityRepository.findByOrderIdPrefix(prefix, pageable);
+            return pageRes.map(this::mapToDto);
+        }
+
+        if (statuses != null && !statuses.isEmpty()) {
+            var pageRes = orderEntityRepository.findByStatus_NameIn(statuses, pageable);
+            return pageRes.map(this::mapToDto);
+        }
+
+        var allPage = orderEntityRepository.findAll(pageable);
+        return allPage.map(this::mapToDto);
+    }
+
     private cz.mendelu.boardow_backend.domain.order.dto.OrderDto mapToDto(OrderEntity o) {
         var dto = new cz.mendelu.boardow_backend.domain.order.dto.OrderDto();
         dto.setId(o.getId());
@@ -211,6 +232,22 @@ public class OrderEntityService {
     @Cacheable(value = "orders", key = "'overdue'")
     public List<OrderEntity> getOverdueOrders() {
         return orderEntityRepository.findByStatus_Name("overdue");
+    }
+
+    public OrderEntity markOrderPaid(Long orderId, String username) {
+        OrderEntity order = orderEntityRepository.findById(orderId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Order not found: " + orderId));
+
+        if (order.getUser() == null || !username.equals(order.getUser().getUsername())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not allowed to pay this order");
+        }
+
+        Status paidStatus = statusRepository.findByName("paid")
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Status 'paid' not present"));
+
+        order.setStatus(paidStatus);
+        return orderEntityRepository.save(order);
     }
 
 }

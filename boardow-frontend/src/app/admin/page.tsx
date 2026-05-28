@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { signIn, useSession } from "next-auth/react";
+import Link from "next/link";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
 
@@ -86,6 +87,13 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<"orders" | "inventory">("orders");
   const [orders, setOrders] = useState<Order[]>([]);
   const [statuses, setStatuses] = useState<Status[]>([]);
+  const [orderIdQuery, setOrderIdQuery] = useState<string>("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [selectedStatus, setSelectedStatus] = useState<string>("");
+  const [page, setPage] = useState<number>(0);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [totalPages, setTotalPages] = useState<number>(1);
+  const skipAutoApplyRef = useRef(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<number | "">("");
@@ -95,12 +103,33 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null);
+const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null);
   const [periodicReport, setPeriodicReport] = useState<PeriodicReport | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
+  useEffect(() => {
+    if (status !== "authenticated") {
+      return;
+    }
+
+    void loadAdminData();
+    if (activeTab === "orders") {
+      void loadOrders();
+      void loadStatuses();
+    }
+  }, [status, session?.accessToken]);
+
+  useEffect(() => {
+    if (status !== "authenticated") return;
+    if (activeTab === "orders") {
+      void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page, size: pageSize });
+      void loadStatuses();
+    }
+  }, [activeTab]);
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
-    const token = (session as { accessToken?: string } | null | undefined)?.accessToken;
+    const maybeAccess = (session as { accessToken?: string } | null | undefined)?.accessToken;
+    const maybeId = (session as any)?.idToken as string | undefined;
+    const token = maybeAccess ?? maybeId;
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, [session]);
 
@@ -173,6 +202,7 @@ export default function AdminPage() {
       const authHeaders = getAuthHeaders();
       const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, {
         headers: { ...authHeaders },
+        credentials: "include",
       });
 
       if (!inventoryResponse.ok) {
@@ -181,6 +211,12 @@ export default function AdminPage() {
       }
 
       const inventoryData = (await inventoryResponse.json()) as InventoryApiRecord[];
+      const items = Array.isArray(inventoryData)
+        ? inventoryData
+        : Array.isArray(inventoryData?.content)
+        ? inventoryData.content
+        : [];
+
       setInventory(
         Array.isArray(inventoryData)
           ? inventoryData.map((record) => ({
@@ -272,7 +308,7 @@ export default function AdminPage() {
   const loadStatuses = useCallback(async () => {
     try {
       const authHeaders = getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders } });
+      const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders }, credentials: "include" });
       if (!res.ok) throw new Error(`Failed to load statuses (${res.status})`);
       const data = await res.json();
       setStatuses(Array.isArray(data) ? data : []);
@@ -286,7 +322,14 @@ export default function AdminPage() {
     setError(null);
     try {
       const authHeaders = getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/orders`, { headers: { ...authHeaders } });
+      const params = new URLSearchParams();
+      if (opts?.orderId) params.append("orderId", opts.orderId);
+      if (opts?.statuses && opts.statuses.length) params.append("status", opts.statuses.join(","));
+      params.append("page", String(opts?.page ?? page));
+      params.append("size", String(opts?.size ?? pageSize));
+      // no sort parameter
+
+      const res = await fetch(`${BACKEND_URL}/orders?${params.toString()}`, { headers: { ...authHeaders }, credentials: "include" });
       if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
       const data = (await res.json()) as Order[];
       const arr = Array.isArray(data) ? [...data] : [];
@@ -295,7 +338,7 @@ export default function AdminPage() {
         const db = b?.date ? new Date(b.date).getTime() : 0;
         return db - da;
       });
-      setOrders(arr);
+      setOrders(items);
     } catch (err) {
       handleError(err, "Unable to load orders.");
     } finally {
@@ -341,6 +384,7 @@ export default function AdminPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ statusId: statusObj.id }),
+        credentials: "include",
       });
       if (!res.ok) throw new Error(`Failed to update order (${res.status})`);
       await loadOrders();
@@ -349,6 +393,42 @@ export default function AdminPage() {
       handleError(err, "Failed to update order status.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const [orderDetails, setOrderDetails] = useState<any | null>(null);
+  const loadOrderById = async (id: number) => {
+    setError(null);
+    try {
+      const authHeaders = getAuthHeaders();
+      const res = await fetch(`${BACKEND_URL}/orders/${id}`, { headers: { ...authHeaders }, credentials: "include" });
+      if (!res.ok) throw new Error(`Failed to load order (${res.status})`);
+      const data = await res.json();
+      setOrderDetails(data);
+    } catch (err) {
+      handleError(err, "Failed to load order details.");
+    }
+  };
+
+  const loadOverdueFromBackend = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const authHeaders = getAuthHeaders();
+      const res = await fetch(`${BACKEND_URL}/orders/overdue`, { headers: { ...authHeaders }, credentials: "include" });
+      if (!res.ok) throw new Error(`Failed to load overdue orders (${res.status})`);
+      const data = await res.json();
+      const arr = Array.isArray(data) ? data : [];
+      arr.sort((a: any, b: any) => {
+        const da = a?.date ? new Date(a.date).getTime() : 0;
+        const db = b?.date ? new Date(b.date).getTime() : 0;
+        return db - da;
+      });
+      setOrders(arr);
+    } catch (err) {
+      handleError(err, "Unable to load overdue orders.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -380,6 +460,7 @@ export default function AdminPage() {
           quantity: quantityValue,
           pricePerPiecePerDay: priceValue,
         }),
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -414,6 +495,7 @@ export default function AdminPage() {
           quantity: Number(record.quantity),
           pricePerPiecePerDay: Number(record.pricePerPiecePerDay),
         }),
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -440,6 +522,7 @@ export default function AdminPage() {
       const response = await fetch(`${BACKEND_URL}/inventory/${id}`, {
         method: "DELETE",
         headers: { ...authHeaders },
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -552,6 +635,17 @@ export default function AdminPage() {
                 <div className="mb-4">
                   <h2 className="text-2xl font-semibold text-slate-900">Orders</h2>
                   <p className="text-sm text-slate-500">Manage orders: ship, mark returned, and resolve overdue.</p>
+                </div>
+                {error ? (
+                  <div className="rounded-3xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div>
+                ) : null}
+
+                {success ? (
+                  <div className="rounded-3xl bg-emerald-50 p-4 text-sm text-emerald-700">{success}</div>
+                ) : null}
+
+                <div className="mb-4 flex items-center justify-end">
+                  {/* Refresh button removed per request */}
                 </div>
 
                 <section className="space-y-6">
@@ -781,7 +875,9 @@ export default function AdminPage() {
                     {inventory.map((record) => (
                       <tr key={record.id} className="border-b border-slate-200 last:border-b-0">
                         <td className="px-4 py-3">#{record.id.toString().padStart(3, "0")}</td>
-                        <td className="px-4 py-3 font-medium text-slate-900">{record.boardGameName}</td>
+                        <td className="px-4 py-3 font-medium text-slate-900">
+                          <Link href={`/game/${record.boardGameId}`} className="text-amber-600 hover:underline">{record.boardGameName}</Link>
+                        </td>
                         <td className="px-4 py-3">
                           <input
                             type="number"
@@ -829,6 +925,18 @@ export default function AdminPage() {
               </div>
             </div>
             </> )}
+            {orderDetails && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center">
+                <div className="absolute inset-0 bg-black opacity-40" onClick={() => setOrderDetails(null)} />
+                <div className="relative z-10 max-h-[80vh] w-[900px] overflow-auto rounded-2xl bg-white p-6 shadow-lg">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-semibold">Order #{orderDetails.id}</h3>
+                    <button onClick={() => setOrderDetails(null)} className="text-sm text-slate-500">Close</button>
+                  </div>
+                  <pre className="mt-4 max-h-[70vh] overflow-auto text-sm text-slate-800">{JSON.stringify(orderDetails, null, 2)}</pre>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </div>

@@ -52,6 +52,12 @@ public class InventoryRecordService {
         return InventoryRecordDTO.fromEntity(inventoryRecord);
     }
 
+    public InventoryRecordDTO getByBoardGameId(Long boardGameId) {
+        InventoryRecord inv = inventoryRecordRepository.findFirstByBoardGame_Id(boardGameId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "InventoryRecord not found for board game: " + boardGameId));
+        return InventoryRecordDTO.fromEntity(inv);
+    }
+
     public InventoryRecordDTO create(InventoryRecordRequestDTO dto) {
         if (dto == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Inventory record payload is required");
