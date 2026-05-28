@@ -175,9 +175,9 @@ const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null
           throw new Error(`Search failed (${response.status})`);
         }
 
-        const data = (await response.json()) as { content?: GameSearchResult[] } | GameSearchResult[];
-        const searchResults = Array.isArray(data) ? data : data.content ?? [];
-        setGames(searchResults.map((game) => ({ id: game.id, name: game.name })));
+        const raw = await response.json();
+        const searchResults = Array.isArray(raw) ? (raw as GameSearchResult[]) : (raw && (raw as any).content) ?? [];
+        setGames((searchResults as GameSearchResult[]).map((game) => ({ id: game.id, name: game.name })));
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
           handleError(err, "Failed to search for games.");
@@ -210,16 +210,12 @@ const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null
         throw new Error(`Failed to load inventory (${inventoryResponse.status})`);
       }
 
-      const inventoryData = (await inventoryResponse.json()) as InventoryApiRecord[];
-      const items = Array.isArray(inventoryData)
-        ? inventoryData
-        : Array.isArray(inventoryData?.content)
-        ? inventoryData.content
-        : [];
+      const inventoryRaw = await inventoryResponse.json();
+      const items = Array.isArray(inventoryRaw) ? (inventoryRaw as InventoryApiRecord[]) : (inventoryRaw && (inventoryRaw as any).content) ?? [];
 
       setInventory(
-        Array.isArray(inventoryData)
-          ? inventoryData.map((record) => ({
+        Array.isArray(items)
+          ? items.map((record) => ({
               id: record.id,
               quantity: record.quantity,
               pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
@@ -317,7 +313,7 @@ const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null
     }
   }, [getAuthHeaders]);
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (opts?: { orderId?: string; statuses?: string[]; page?: number; size?: number }) => {
     setLoading(true);
     setError(null);
     try {
@@ -331,14 +327,14 @@ const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null
 
       const res = await fetch(`${BACKEND_URL}/orders?${params.toString()}`, { headers: { ...authHeaders }, credentials: "include" });
       if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
-      const data = (await res.json()) as Order[];
-      const arr = Array.isArray(data) ? [...data] : [];
-      arr.sort((a, b) => {
+      const raw = await res.json();
+      const arr = Array.isArray(raw) ? ([...raw] as Order[]) : (raw && (raw as any).content) ?? [];
+      arr.sort((a: Order, b: Order) => {
         const da = a?.date ? new Date(a.date).getTime() : 0;
         const db = b?.date ? new Date(b.date).getTime() : 0;
         return db - da;
       });
-      setOrders(items);
+      setOrders(arr as Order[]);
     } catch (err) {
       handleError(err, "Unable to load orders.");
     } finally {
