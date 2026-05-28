@@ -5,6 +5,23 @@ import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/providers/CartProvider";
+import { formatUserAddress } from "@/lib/user-profile";
+
+type AuthSession = {
+  accessToken?: string;
+  idToken?: string;
+};
+
+type UserAddressResponse = {
+  street?: string;
+  city?: string;
+  zipCode?: number | null;
+  streetNumber?: number | null;
+};
+
+type UserProfileResponse = {
+  address?: UserAddressResponse;
+};
 
 function formatDate(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -15,10 +32,16 @@ export default function CartPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
 
+  const [mounted, setMounted] = useState(false);
   const [addrStreet, setAddrStreet] = useState("");
   const [addrBuilding, setAddrBuilding] = useState("");
   const [addrCity, setAddrCity] = useState("");
   const [addrZip, setAddrZip] = useState("");
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setMounted(true), 0);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -26,8 +49,9 @@ export default function CartPage() {
     (async () => {
       try {
         const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
-        const maybeAccess = (session as any)?.accessToken as string | undefined;
-        const maybeId = (session as any)?.idToken as string | undefined;
+        const authSession = session as AuthSession | null | undefined;
+        const maybeAccess = authSession?.accessToken;
+        const maybeId = authSession?.idToken;
         const baseHeaders: Record<string, string> = { "Content-Type": "application/json" };
 
         let res: Response | null = null;
@@ -41,12 +65,12 @@ export default function CartPage() {
           res = await fetch(`${BACKEND_URL}/users/me`, { headers: baseHeaders, signal: controller.signal, credentials: "include" });
         }
         if (!res || !res.ok) return;
-        const data = await res.json();
+        const data = (await res.json()) as UserProfileResponse;
         setAddrStreet(data.address?.street ?? "");
-        setAddrBuilding(data.address?.buildingNo ?? "");
+        setAddrBuilding(data.address?.streetNumber != null ? String(data.address.streetNumber) : "");
         setAddrCity(data.address?.city ?? "");
-        setAddrZip(data.address?.zip ?? "");
-      } catch (e) {
+        setAddrZip(data.address?.zipCode != null ? String(data.address.zipCode) : "");
+      } catch {
         // ignore
       }
     })();
@@ -87,6 +111,19 @@ export default function CartPage() {
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
 
+  if (!mounted) {
+    return (
+      <main className="min-h-screen bg-slate-100 text-slate-900">
+        <div className="mx-auto max-w-275 px-4 py-8">
+          <div className="rounded-4xl bg-white p-6 shadow-sm">
+            <div className="text-lg font-semibold">Loading cart...</div>
+            <p className="mt-2 text-sm text-slate-600">Preparing your rental details.</p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   const confirmRental = async () => {
     setOrderError(null);
     if (!ret) {
@@ -100,8 +137,9 @@ export default function CartPage() {
     setSubmitting(true);
     try {
       const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
-      const maybeAccess = (session as any)?.accessToken as string | undefined;
-      const maybeId = (session as any)?.idToken as string | undefined;
+        const authSession = session as AuthSession | null | undefined;
+        const maybeAccess = authSession?.accessToken;
+        const maybeId = authSession?.idToken;
       const body = {
         returnDate: ret,
         items: items.map((it) => ({ boardGameId: it.boardGameId, quantity: it.quantity })),
@@ -131,8 +169,8 @@ export default function CartPage() {
       } else {
         router.push("/");
       }
-    } catch (err: any) {
-      setOrderError(err?.message ?? String(err));
+    } catch (err: unknown) {
+      setOrderError(err instanceof Error ? err.message : String(err));
     } finally {
       setSubmitting(false);
     }
@@ -140,12 +178,12 @@ export default function CartPage() {
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
-      <div className="mx-auto max-w-[1100px] px-4 py-8">
+      <div className="mx-auto max-w-275 px-4 py-8">
         <Link href="/" className="text-sm text-slate-600">&lt;&lt; Continue Shopping</Link>
 
         <h1 className="mt-4 text-2xl font-semibold">YOUR RENTAL CART</h1>
 
-        <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+        <section className="mt-6 rounded-4xl bg-white p-6 shadow-sm">
           <div className="text-lg font-semibold">1. SELECT RENTAL DATES</div>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label>
@@ -160,7 +198,7 @@ export default function CartPage() {
           </div>
         </section>
 
-        <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+        <section className="mt-6 rounded-4xl bg-white p-6 shadow-sm">
           <div className="text-lg font-semibold">2. REVIEW GAMES</div>
           <div className="mt-4 space-y-4">
             {items.length === 0 && <div className="text-sm text-slate-600">Your cart is empty.</div>}
@@ -185,12 +223,12 @@ export default function CartPage() {
           </div>
         </section>
 
-        <section className="mt-6 rounded-[32px] bg-white p-6 shadow-sm">
+        <section className="mt-6 rounded-4xl bg-white p-6 shadow-sm">
           <div className="text-lg font-semibold">3. DELIVERY DETAILS</div>
           <div className="mt-3 text-sm text-slate-700">
             {addrStreet || addrBuilding || addrCity || addrZip ? (
               <>
-                Ship to: {addrBuilding ? `${addrBuilding}, ` : ""}{addrStreet}{addrStreet && addrCity ? ", " : ""}{addrCity} {addrZip ? `${addrZip}` : ""}
+                Ship to: {formatUserAddress({ address: { street: addrStreet, city: addrCity, streetNumber: addrBuilding ? Number(addrBuilding) : null, zipCode: addrZip ? Number(addrZip) : null } })}
                 <Link href="/profile" className="ml-4 inline-block rounded-3xl bg-amber-300 px-3 py-1 text-sm font-semibold">Edit Address</Link>
               </>
             ) : (
@@ -208,7 +246,7 @@ export default function CartPage() {
         </section>
 
         <div className="mt-6 flex justify-end">
-          <div className="w-full max-w-sm rounded-[32px] bg-white p-6 shadow-sm">
+          <div className="w-full max-w-sm rounded-4xl bg-white p-6 shadow-sm">
             <div className="text-sm text-slate-600">TOTAL DUE</div>
             <div className="mt-2 text-2xl font-semibold">{total} CZK</div>
             {orderError && <div className="mt-4 rounded-2xl bg-rose-50 p-3 text-sm text-rose-700">{orderError}</div>}

@@ -12,7 +12,7 @@ public class UserInfo {
     private String email;
     private String firstName;
     private String lastName;
-    private String phoneNumber;
+    private Optional<String> phoneNumber;
     private Optional<AddressInfo> address;
 
     public static UserInfo from(UserAccount user) {
@@ -21,8 +21,12 @@ public class UserInfo {
         userInfo.setEmail(user.getEmail());
         userInfo.setFirstName(user.getFirstName());
         userInfo.setLastName(user.getLastName());
-        userInfo.setPhoneNumber(user.getPhoneNumber());
-        userInfo.setAddress(Optional.of(AddressInfo.from(user.getAddress())));
+        userInfo.setPhoneNumber(Optional.ofNullable(user.getPhoneNumber()));
+        if (user.getAddress() != null) {
+            userInfo.setAddress(Optional.of(AddressInfo.from(user.getAddress())));
+        } else {
+            userInfo.setAddress(Optional.empty());
+        }
         return userInfo;
     }
 
@@ -32,6 +36,8 @@ public class UserInfo {
         userInfo.setEmail(jwt.getClaimAsString("email"));
         userInfo.setFirstName(jwt.getClaimAsString("given_name"));
         userInfo.setLastName(jwt.getClaimAsString("family_name"));
+        userInfo.setPhoneNumber(Optional.empty());
+        userInfo.setAddress(Optional.empty());
         return userInfo;
     }
 }
