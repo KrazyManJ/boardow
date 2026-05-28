@@ -31,6 +31,7 @@ type InventoryCardData = BoardGame & {
   inventoryId: number;
   quantity: number;
   pricePerPiecePerDay: number;
+  category?: string;
 };
 
 type Bestseller = {
@@ -45,6 +46,7 @@ type InventoryApiItem = {
   boardGameName?: string;
   quantity?: number;
   pricePerPiecePerDay?: number | string;
+  category?: string;
 };
 
 type InventoryPageResponse = {
@@ -73,6 +75,26 @@ export default function Home() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [bestSellers, setBestSellers] = useState<Bestseller[]>([]);
+    const [availableCategories, setAvailableCategories] = useState<string[]>([]);
+    const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+
+    // cache categories for 1h
+    const CAT_CACHE_KEY = "boardow.categories.v1";
+    const CAT_TTL = 60 * 60 * 1000;
+
+    function readCatCache() {
+      try {
+        const raw = localStorage.getItem(CAT_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed?.expires && Date.now() > parsed.expires) { localStorage.removeItem(CAT_CACHE_KEY); return null; }
+        return parsed.value;
+      } catch (e) { return null; }
+    }
+
+    function writeCatCache(val: any) {
+      try { localStorage.setItem(CAT_CACHE_KEY, JSON.stringify({ value: val, expires: Date.now() + CAT_TTL })); } catch (e) { }
+    }
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [trendingError, setTrendingError] = useState<string | null>(null);
 
@@ -84,7 +106,13 @@ export default function Home() {
       setError(null);
 
       try {
-        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory?page=${currentPage}&size=${PAGE_SIZE}`, { signal: controller.signal });
+        const params = new URLSearchParams({ page: String(currentPage), size: String(PAGE_SIZE) });
+        if (selectedCategories.length > 0) {
+          // pass selected categories as comma-separated list for server-side OR matching
+          params.append("category", selectedCategories.join(","));
+        }
+
+        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory?${params.toString()}`, { signal: controller.signal });
         if (!inventoryResponse.ok) {
           throw new Error(`Could not load inventory (${inventoryResponse.status})`);
         }
@@ -98,6 +126,7 @@ export default function Home() {
           inventoryId: Number(rec.id ?? 0),
           quantity: Number(rec.quantity ?? 0),
           pricePerPiecePerDay: Number(rec.pricePerPiecePerDay ?? 0),
+          category: (rec as any).category ?? "",
         }));
 
         setInventoryCards(mergedCards);
@@ -116,7 +145,31 @@ export default function Home() {
     loadData();
 
     return () => controller.abort();
-  }, [currentPage]);
+  }, [currentPage, selectedCategories]);
+
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [selectedCategories]);
+
+  // load available categories on mount
+  useEffect(() => {
+    const c = readCatCache();
+    if (c && Array.isArray(c)) { setAvailableCategories(c); return; }
+    let aborted = false;
+    (async () => {
+      try {
+        const r = await fetch(`${BACKEND_URL}/inventory/categories`);
+        if (!r.ok) return;
+        const list = await r.json();
+        if (aborted) return;
+        setAvailableCategories(list);
+        writeCatCache(list);
+      } catch (e) {
+        // ignore
+      }
+    })();
+    return () => { aborted = true; };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -203,9 +256,17 @@ export default function Home() {
               <div className="space-y-4 rounded-3xl bg-slate-50 p-4">
                 <div className="text-sm font-medium text-slate-900">Category</div>
                 <div className="space-y-2 pt-3 text-sm text-slate-700">
-                  {placeholderFilters.map((label) => (
+                  {(availableCategories.length ? availableCategories : placeholderFilters).map((label) => (
                     <label key={label} className="flex items-center gap-3">
-                      <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-amber-400" />
+                      <input
+                        type="checkbox"
+                        checked={selectedCategories.includes(label)}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedCategories((s) => [...s, label]);
+                          else setSelectedCategories((s) => s.filter((x) => x !== label));
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-amber-400"
+                      />
                       {label}
                     </label>
                   ))}
@@ -249,6 +310,7 @@ export default function Home() {
                       <div className="mt-4 space-y-2">
                         <div className="text-lg font-semibold text-slate-900 hover:underline">{card.name}</div>
                         <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
+                        <div className="text-sm text-slate-500">{card.category || "Uncategorized"}</div>
                         <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
                       </div>
                     </Link>

@@ -40,8 +40,38 @@ public class InventoryRecordController {
                         @RequestParam(value = "page", defaultValue = "0") int page,
                         @RequestParam(value = "size", defaultValue = "10") int size
         ) {
-                return inventoryRecordService.listPage(page, size);
+                        return inventoryRecordService.listPage(page, size);
         }
+
+            @GetMapping(params = "category")
+            @Operation(
+                    summary = "List inventory records filtered by category",
+                    description = "Returns inventory records where the associated board game's categories contain the given value",
+                    responses = {
+                            @ApiResponse(responseCode = "200", description = "Inventory records retrieved successfully",
+                                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryRecordDTO.class))))
+                    }
+            )
+            public org.springframework.data.domain.Page<InventoryRecordDTO> listInventoryByCategory(
+                    @RequestParam(value = "category") String category,
+                    @RequestParam(value = "page", defaultValue = "0") int page,
+                    @RequestParam(value = "size", defaultValue = "10") int size
+            ) {
+                return inventoryRecordService.listPage(page, size, category);
+            }
+
+            @GetMapping("/categories")
+            @Operation(
+                    summary = "List available categories",
+                    description = "Returns a deduplicated list of categories derived from board games present in inventory",
+                    responses = {
+                            @ApiResponse(responseCode = "200", description = "Categories retrieved successfully",
+                                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
+                    }
+            )
+            public List<String> getAvailableCategories() {
+                return inventoryRecordService.getAvailableCategories();
+            }
 
     @GetMapping("/{id}")
     @Operation(
