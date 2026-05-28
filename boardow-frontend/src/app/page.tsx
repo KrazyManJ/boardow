@@ -18,8 +18,7 @@ type BoardGame = {
   playingTime?: string;
   yearPublished?: string;
   averageRating?: string;
-};
-
+  };
 type InventoryItem = {
   id: number; // This is the inventory record's ID
   quantity: number;
@@ -30,6 +29,7 @@ type InventoryItem = {
 type InventoryCardData = BoardGame & {
   inventoryId: number;
   quantity: number;
+  availableStock?: number;
   pricePerPiecePerDay: number;
   category?: string;
 };
@@ -45,6 +45,7 @@ type InventoryApiItem = {
   boardGameId?: number;
   boardGameName?: string;
   quantity?: number;
+  availableStock?: number;
   pricePerPiecePerDay?: number | string;
   category?: string;
 };
@@ -130,6 +131,7 @@ export default function Home() {
           name: rec.boardGameName ?? "Unknown",
           inventoryId: Number(rec.id ?? 0),
           quantity: Number(rec.quantity ?? 0),
+          availableStock: Number((rec as any).availableStock ?? rec.quantity ?? 0),
           pricePerPiecePerDay: Number(rec.pricePerPiecePerDay ?? 0),
           category: (rec as any).category ?? "",
         }));
@@ -330,30 +332,31 @@ export default function Home() {
                         <div className="text-lg font-semibold text-slate-900 hover:underline">{card.name}</div>
                         <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
                         <div className="text-sm text-slate-500">{card.category || "Uncategorized"}</div>
-                        <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
+                        <div className="text-sm text-slate-500">In Stock: {card.availableStock ?? card.quantity}</div>
                       </div>
                     </Link>
                         {(() => {
                           const inCart = cartItems.find((ci) => ci.inventoryId === card.inventoryId);
                           const inCartQty = inCart ? inCart.quantity : 0;
-                          const atMax = inCartQty >= card.quantity;
+                          const available = card.availableStock ?? card.quantity ?? 0;
+                          const atMax = inCartQty >= available;
                           return (
                             <button
                               onClick={() => {
-                                const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: card.quantity });
+                                const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: available });
                                 if (!ok) {
                                   // brief visual feedback: alert (could be improved to toast)
                                   alert("Cannot add more than available stock.");
                                 }
                               }}
                               className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
-                                card.quantity === 0 || atMax
+                                available === 0 || atMax
                                   ? "border border-slate-300 bg-white text-slate-400"
                                   : "bg-amber-300 text-slate-900 hover:bg-amber-400"
                               }`}
-                              disabled={card.quantity === 0 || atMax}
+                              disabled={(card.availableStock ?? card.quantity) === 0 || atMax}
                             >
-                              {card.quantity === 0 ? "OUT OF STOCK" : atMax ? "MAX IN CART" : "Add to cart"}
+                              {available === 0 ? "OUT OF STOCK" : atMax ? "MAX IN CART" : "Add to cart"}
                             </button>
                           );
                         })()}

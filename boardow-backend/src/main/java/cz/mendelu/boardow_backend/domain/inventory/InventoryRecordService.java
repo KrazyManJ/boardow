@@ -26,27 +26,53 @@ public class InventoryRecordService {
 
     private final InventoryRecordRepository inventoryRecordRepository;
     private final BoardGameRepository boardGameRepository;
+    private final cz.mendelu.boardow_backend.domain.order.BoardGameOrderRepository boardGameOrderRepository;
+    private final InventoryStockService inventoryStockService;
     private final CacheManager cacheManager;
 
     public InventoryRecordService(InventoryRecordRepository inventoryRecordRepository,
                                   BoardGameRepository boardGameRepository,
-                                  CacheManager cacheManager) {
+                                  CacheManager cacheManager,
+                                  cz.mendelu.boardow_backend.domain.order.BoardGameOrderRepository boardGameOrderRepository,
+                                  InventoryStockService inventoryStockService) {
         this.inventoryRecordRepository = inventoryRecordRepository;
         this.boardGameRepository = boardGameRepository;
         this.cacheManager = cacheManager;
+        this.boardGameOrderRepository = boardGameOrderRepository;
+        this.inventoryStockService = inventoryStockService;
     }
+
+    private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
 
     @Cacheable("inventoryRecords")
     public List<InventoryRecordDTO> listAll() {
-        return inventoryRecordRepository.findAll()
-                .stream()
-                .map(InventoryRecordDTO::fromEntity)
-                .toList();
+        List<InventoryRecord> records = inventoryRecordRepository.findAll();
+        List<Long> ids = records.stream().map(r -> r.getBoardGame() == null ? null : r.getBoardGame().getId()).filter(java.util.Objects::nonNull).distinct().toList();
+        java.util.Map<Long, Integer> activeMap = inventoryStockService.computeAvailableStockForBoardGameIds(ids);
+
+        return records.stream().map(r -> {
+            InventoryRecordDTO dto = InventoryRecordDTO.fromEntity(r);
+            Long bgId = r.getBoardGame() == null ? null : r.getBoardGame().getId();
+            int active = bgId == null ? 0 : activeMap.getOrDefault(bgId, 0);
+            dto.setAvailableStock(Math.max(0, (r.getQuantity() == null ? 0 : r.getQuantity()) - active));
+            return dto;
+        }).toList();
     }
 
     public org.springframework.data.domain.Page<InventoryRecordDTO> listPage(int page, int size) {
         org.springframework.data.domain.Page<InventoryRecord> result = inventoryRecordRepository.findAll(org.springframework.data.domain.PageRequest.of(page, size));
-        return result.map(InventoryRecordDTO::fromEntity);
+        // compute available stock for page content
+        List<InventoryRecord> content = result.getContent();
+        List<Long> ids = content.stream().map(r -> r.getBoardGame() == null ? null : r.getBoardGame().getId()).filter(java.util.Objects::nonNull).distinct().toList();
+        java.util.Map<Long, Integer> activeMap = inventoryStockService.computeAvailableStockForBoardGameIds(ids);
+
+        return result.map(r -> {
+            InventoryRecordDTO dto = InventoryRecordDTO.fromEntity(r);
+            Long bgId = r.getBoardGame() == null ? null : r.getBoardGame().getId();
+            int active = bgId == null ? 0 : activeMap.getOrDefault(bgId, 0);
+            dto.setAvailableStock(Math.max(0, (r.getQuantity() == null ? 0 : r.getQuantity()) - active));
+            return dto;
+        });
     }
 
     public org.springframework.data.domain.Page<InventoryRecordDTO> listPage(int page, int size, String category, String search) {
@@ -86,7 +112,18 @@ public class InventoryRecordService {
             result = inventoryRecordRepository.findAll(finalSpec, pageable);
         }
 
-        return result.map(InventoryRecordDTO::fromEntity);
+        // batch compute active orders per board game to avoid N+1
+        List<InventoryRecord> content = result.getContent();
+        List<Long> ids2 = content.stream().map(r -> r.getBoardGame() == null ? null : r.getBoardGame().getId()).filter(java.util.Objects::nonNull).distinct().toList();
+        java.util.Map<Long, Integer> activeMap2 = inventoryStockService.computeAvailableStockForBoardGameIds(ids2);
+
+        return result.map(r -> {
+            InventoryRecordDTO dto = InventoryRecordDTO.fromEntity(r);
+            Long bgId = r.getBoardGame() == null ? null : r.getBoardGame().getId();
+            int active = bgId == null ? 0 : activeMap2.getOrDefault(bgId, 0);
+            dto.setAvailableStock(Math.max(0, (r.getQuantity() == null ? 0 : r.getQuantity()) - active));
+            return dto;
+        });
     }
 
     /**
@@ -111,13 +148,17 @@ public class InventoryRecordService {
     public InventoryRecordDTO getById(Long id) {
         InventoryRecord inventoryRecord = inventoryRecordRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "InventoryRecord not found: " + id));
-        return InventoryRecordDTO.fromEntity(inventoryRecord);
+        InventoryRecordDTO dto = InventoryRecordDTO.fromEntity(inventoryRecord);
+        dto.setAvailableStock(inventoryStockService.computeAvailableStock(inventoryRecord));
+        return dto;
     }
 
     public InventoryRecordDTO getByBoardGameId(Long boardGameId) {
         InventoryRecord inv = inventoryRecordRepository.findFirstByBoardGame_Id(boardGameId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "InventoryRecord not found for board game: " + boardGameId));
-        return InventoryRecordDTO.fromEntity(inv);
+        InventoryRecordDTO dto = InventoryRecordDTO.fromEntity(inv);
+        dto.setAvailableStock(inventoryStockService.computeAvailableStock(inv));
+        return dto;
     }
 
     public InventoryRecordDTO create(InventoryRecordRequestDTO dto) {

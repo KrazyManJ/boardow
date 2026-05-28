@@ -19,6 +19,9 @@ public class InventoryRecordDTO {
     @Schema(description = "Quantity of items available", example = "10")
     private Integer quantity;
 
+    @Schema(description = "Currently available stock after accounting for active orders", example = "8")
+    private Integer availableStock;
+
     @Schema(description = "Price per day per piece", example = "2.50")
     private BigDecimal pricePerPiecePerDay;
 
@@ -49,6 +52,7 @@ public class InventoryRecordDTO {
         return new InventoryRecordDTO(
                 inventoryRecord.getId(),
                 inventoryRecord.getQuantity(),
+            null,
                 inventoryRecord.getPricePerPiecePerDay(),
                 boardGameId,
                 boardGameName,
