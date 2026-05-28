@@ -15,8 +15,8 @@ import cz.mendelu.boardow_backend.utils.CacheUtils;
 
 import java.util.List;
 import java.util.Arrays;
-import javax.persistence.criteria.Join;
-import javax.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
 @Service
@@ -49,34 +49,50 @@ public class InventoryRecordService {
         return result.map(InventoryRecordDTO::fromEntity);
     }
 
-    public org.springframework.data.domain.Page<InventoryRecordDTO> listPage(int page, int size, String category) {
+    public org.springframework.data.domain.Page<InventoryRecordDTO> listPage(int page, int size, String category, String search) {
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
         org.springframework.data.domain.Page<InventoryRecord> result;
-        if (category == null || category.trim().isEmpty()) {
-            result = inventoryRecordRepository.findAll(pageable);
-        } else {
-            // Support multiple categories separated by comma (OR semantics)
+
+        Specification<InventoryRecord> finalSpec = null;
+
+        if (category != null && !category.trim().isEmpty()) {
             String trimmed = category.trim();
             String[] parts = Arrays.stream(trimmed.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new);
-            if (parts.length <= 1) {
-                result = inventoryRecordRepository.findByBoardGame_AttributesBoardgameCategoryContainingIgnoreCase(trimmed, pageable);
+            if (parts.length == 1) {
+                Specification<InventoryRecord> catSpec = (root, query, cb) -> cb.like(cb.lower(root.join("boardGame").get("attributesBoardgameCategory")), "%" + parts[0].toLowerCase() + "%");
+                finalSpec = catSpec;
             } else {
-                Specification<InventoryRecord> spec = (root, query, cb) -> {
+                Specification<InventoryRecord> catSpec = (root, query, cb) -> {
                     Join<Object, Object> bg = root.join("boardGame");
                     Predicate[] preds = Arrays.stream(parts)
                             .map(p -> cb.like(cb.lower(bg.get("attributesBoardgameCategory")), "%" + p.toLowerCase() + "%"))
                             .toArray(Predicate[]::new);
                     return cb.or(preds);
                 };
-                result = inventoryRecordRepository.findAll(spec, pageable);
+                finalSpec = catSpec;
             }
         }
+
+        if (search != null && !search.trim().isEmpty()) {
+            String q = search.trim().toLowerCase();
+            Specification<InventoryRecord> searchSpec = (root, query, cb) -> cb.like(cb.lower(root.join("boardGame").get("detailsName")), "%" + q + "%");
+            if (finalSpec == null) finalSpec = searchSpec;
+            else finalSpec = finalSpec.and(searchSpec);
+        }
+
+        if (finalSpec == null) {
+            result = inventoryRecordRepository.findAll(pageable);
+        } else {
+            result = inventoryRecordRepository.findAll(finalSpec, pageable);
+        }
+
         return result.map(InventoryRecordDTO::fromEntity);
     }
 
     /**
      * Returns a deduplicated, sorted list of available categories derived from board game category CSV fields
      */
+    @org.springframework.cache.annotation.Cacheable(value = "inventoryCategories")
     public List<String> getAvailableCategories() {
         List<String> raws = inventoryRecordRepository.findDistinctCategoriesRaw();
         java.util.Set<String> set = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);

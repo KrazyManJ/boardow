@@ -30,35 +30,20 @@ public class InventoryRecordController {
     @GetMapping
     @Operation(
             summary = "List inventory records",
-            description = "Returns all inventory records",
+            description = "Returns inventory records, supports optional category and search filters",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Inventory records retrieved successfully",
                             content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryRecordDTO.class))))
             }
     )
-        public org.springframework.data.domain.Page<InventoryRecordDTO> listInventory(
-                        @RequestParam(value = "page", defaultValue = "0") int page,
-                        @RequestParam(value = "size", defaultValue = "10") int size
-        ) {
-                        return inventoryRecordService.listPage(page, size);
-        }
-
-            @GetMapping(params = "category")
-            @Operation(
-                    summary = "List inventory records filtered by category",
-                    description = "Returns inventory records where the associated board game's categories contain the given value",
-                    responses = {
-                            @ApiResponse(responseCode = "200", description = "Inventory records retrieved successfully",
-                                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryRecordDTO.class))))
-                    }
-            )
-            public org.springframework.data.domain.Page<InventoryRecordDTO> listInventoryByCategory(
-                    @RequestParam(value = "category") String category,
-                    @RequestParam(value = "page", defaultValue = "0") int page,
-                    @RequestParam(value = "size", defaultValue = "10") int size
-            ) {
-                return inventoryRecordService.listPage(page, size, category);
-            }
+    public org.springframework.data.domain.Page<InventoryRecordDTO> listInventory(
+            @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "search", required = false) String search,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size
+    ) {
+        return inventoryRecordService.listPage(page, size, category, search);
+    }
 
             @GetMapping("/categories")
             @Operation(
@@ -69,9 +54,12 @@ public class InventoryRecordController {
                                     content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
                     }
             )
-            public List<String> getAvailableCategories() {
-                return inventoryRecordService.getAvailableCategories();
-            }
+                        public org.springframework.http.ResponseEntity<List<String>> getAvailableCategories() {
+                                List<String> cats = inventoryRecordService.getAvailableCategories();
+                                return org.springframework.http.ResponseEntity.ok()
+                                                .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofHours(1)).cachePublic())
+                                                .body(cats);
+                        }
 
     @GetMapping("/{id}")
     @Operation(

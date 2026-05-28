@@ -77,6 +77,8 @@ export default function Home() {
   const [bestSellers, setBestSellers] = useState<Bestseller[]>([]);
     const [availableCategories, setAvailableCategories] = useState<string[]>([]);
     const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+    const [searchQuery, setSearchQuery] = useState<string>("");
+    const [debouncedSearch, setDebouncedSearch] = useState<string>("");
 
     // cache categories for 1h
     const CAT_CACHE_KEY = "boardow.categories.v1";
@@ -110,6 +112,9 @@ export default function Home() {
         if (selectedCategories.length > 0) {
           // pass selected categories as comma-separated list for server-side OR matching
           params.append("category", selectedCategories.join(","));
+        }
+        if (debouncedSearch && debouncedSearch.length > 0) {
+          params.append("search", debouncedSearch);
         }
 
         const inventoryResponse = await fetch(`${BACKEND_URL}/inventory?${params.toString()}`, { signal: controller.signal });
@@ -145,11 +150,17 @@ export default function Home() {
     loadData();
 
     return () => controller.abort();
-  }, [currentPage, selectedCategories]);
+  }, [currentPage, selectedCategories, debouncedSearch]);
 
   useEffect(() => {
     setCurrentPage(0);
-  }, [selectedCategories]);
+  }, [selectedCategories, debouncedSearch]);
+
+  // debounce search input to avoid spamming backend
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
 
   // load available categories on mount
   useEffect(() => {
@@ -254,6 +265,25 @@ export default function Home() {
             <div>
               <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Filters</div>
               <div className="space-y-4 rounded-3xl bg-slate-50 p-4">
+                <div className="text-sm font-medium text-slate-900">Search</div>
+                <div className="mt-3">
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        setDebouncedSearch(searchQuery.trim());
+                        setCurrentPage(0);
+                      }
+                    }}
+                    placeholder="Search games by name"
+                    aria-label="Search games"
+                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm focus:outline-none"
+                  />
+                  <div className="mt-3 text-xs text-slate-500">Search is performed server-side.</div>
+                </div>
+
                 <div className="text-sm font-medium text-slate-900">Category</div>
                 <div className="space-y-2 pt-3 text-sm text-slate-700">
                   {(availableCategories.length ? availableCategories : placeholderFilters).map((label) => (
@@ -274,18 +304,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="rounded-3xl bg-slate-50 p-4">
-              <div className="text-sm font-medium text-slate-900">Players</div>
-              <div className="mt-4 grid gap-3 text-sm text-slate-700">
-                <div className="rounded-3xl bg-white px-4 py-3 shadow-sm">2</div>
-                <div className="rounded-3xl bg-white px-4 py-3 shadow-sm">to</div>
-                <div className="rounded-3xl bg-white px-4 py-3 shadow-sm">4</div>
-              </div>
-            </div>
-
-            <button className="w-full rounded-3xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-700">
-              Apply
-            </button>
+            
           </aside>
 
           <div className="space-y-6 rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
