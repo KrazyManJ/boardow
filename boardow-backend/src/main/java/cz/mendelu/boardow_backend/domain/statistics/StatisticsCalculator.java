@@ -123,40 +123,35 @@ public final class StatisticsCalculator {
         List<BoardGameOrder> orders = periodOrders == null ? List.of() : periodOrders;
         List<InventoryRecord> inventory = allInventory == null ? List.of() : allInventory;
 
-        PeriodicReportPart1 part1 = calculatePeriodicReportPart1(orders, inventory);
-        PeriodicReportPart2 part2 = calculatePeriodicReportPart2(orders);
+        Set<Long> rentedGameIds = calculateRentedGameIds(orders);
+
+        List<BoardGameStatsDTO> unrentedGames = calculateUnrentedGames(inventory, rentedGameIds);
+        Map<String, Long> popularCategories = calculatePopularCategories(orders);
+
+        List<BoardGameStatsDTO> periodBestsellers = calculatePeriodicBestsellers(orders);
+        BigDecimal totalRevenue = calculateTotalRevenue(orders);
 
         return new PeriodicReportDTO(
-                part1.unrentedGames,
-                part1.popularCategories,
-                part2.periodBestsellers,
-                part2.totalRevenue
+                unrentedGames,
+                popularCategories,
+                periodBestsellers,
+                totalRevenue
         );
     }
 
-    private record PeriodicReportPart1(
-            List<BoardGameStatsDTO> unrentedGames,
-            Map<String, Long> popularCategories
-    ) {
-    }
-
-    private record PeriodicReportPart2(
-            List<BoardGameStatsDTO> periodBestsellers,
-            BigDecimal totalRevenue
-    ) {
-    }
-
-    private static PeriodicReportPart1 calculatePeriodicReportPart1(
-            List<BoardGameOrder> orders,
-            List<InventoryRecord> inventory
-    ) {
-        Set<Long> rentedGameIds = orders.stream()
+    private static Set<Long> calculateRentedGameIds(List<BoardGameOrder> orders) {
+        return orders.stream()
                 .map(BoardGameOrder::getBoardGame)
                 .filter(Objects::nonNull)
                 .map(BoardGame::getId)
                 .collect(Collectors.toSet());
+    }
 
-        List<BoardGameStatsDTO> unrentedGames = inventory.stream()
+    private static List<BoardGameStatsDTO> calculateUnrentedGames(
+            List<InventoryRecord> inventory,
+            Set<Long> rentedGameIds
+    ) {
+        return inventory.stream()
                 .filter(unrentedGame -> unrentedGame.getBoardGame() != null)
                 .filter(unrentedGame -> !rentedGameIds.contains(unrentedGame.getBoardGame().getId()))
                 .map(unrentedGame -> new BoardGameStatsDTO(
@@ -165,8 +160,10 @@ public final class StatisticsCalculator {
                         0
                 ))
                 .toList();
+    }
 
-        Map<String, Long> popularCategories = orders.stream()
+    private static Map<String, Long> calculatePopularCategories(List<BoardGameOrder> orders) {
+        return orders.stream()
                 .map(BoardGameOrder::getBoardGame)
                 .filter(Objects::nonNull)
                 .map(BoardGame::getAttributesBoardgameCategory)
@@ -178,12 +175,10 @@ public final class StatisticsCalculator {
                         category -> category,
                         Collectors.counting()
                 ));
-
-        return new PeriodicReportPart1(unrentedGames, popularCategories);
     }
 
-    private static PeriodicReportPart2 calculatePeriodicReportPart2(List<BoardGameOrder> orders) {
-        List<BoardGameStatsDTO> periodBestsellers = orders.stream()
+    private static List<BoardGameStatsDTO> calculatePeriodicBestsellers(List<BoardGameOrder> orders) {
+        return orders.stream()
                 .filter(order -> order.getBoardGame() != null)
                 .collect(Collectors.groupingBy(
                         BoardGameOrder::getBoardGame,
@@ -197,8 +192,10 @@ public final class StatisticsCalculator {
                         entry.getValue()
                 ))
                 .toList();
+    }
 
-        BigDecimal totalRevenue = orders.stream()
+    private static BigDecimal calculateTotalRevenue(List<BoardGameOrder> orders) {
+        return orders.stream()
                 .filter(order -> order.getOrder() != null &&
                         order.getOrder().getDate() != null &&
                         order.getOrder().getReturnDate() != null)
@@ -214,8 +211,6 @@ public final class StatisticsCalculator {
                     return pricePerPiece.multiply(quantity).multiply(BigDecimal.valueOf(rentalDays));
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        return new PeriodicReportPart2(periodBestsellers, totalRevenue);
     }
 }
 

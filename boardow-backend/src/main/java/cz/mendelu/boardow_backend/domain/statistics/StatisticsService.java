@@ -1,6 +1,5 @@
 package cz.mendelu.boardow_backend.domain.statistics;
 
-import cz.mendelu.boardow_backend.domain.boardgame.BoardGame;
 import cz.mendelu.boardow_backend.domain.inventory.InventoryRecord;
 import cz.mendelu.boardow_backend.domain.inventory.InventoryRecordRepository;
 import cz.mendelu.boardow_backend.domain.order.BoardGameOrder;
@@ -12,13 +11,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -51,7 +45,7 @@ public class StatisticsService {
         log.info("Calculating warehouse statistics");
 
         List<InventoryRecord> allInventory = inventoryRecordRepository.findAll();
-        List<BoardGameOrder> activeRentals = boardGameOrderRepository.findUnreturnedOrders();
+        List<BoardGameOrder> activeRentals = boardGameOrderRepository.findRentedOrders();
 
         return StatisticsCalculator.calculateWarehouseStats(allInventory, activeRentals);
     }

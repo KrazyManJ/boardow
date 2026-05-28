@@ -17,6 +17,15 @@ public interface BoardGameOrderRepository extends ListCrudRepository<BoardGameOr
 	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.returnDate IS NULL")
 	List<BoardGameOrder> findUnreturnedOrders();
 
+	/**
+	 * Used for warehouse statistics: counts only rentals that are already shipped/delivered.
+	 *
+	 * We intentionally exclude statuses like `created` and `paid` because the game is not in possession yet.
+	 */
+	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.returnDate IS NULL AND bgo.order.status.name IN ('paid', 'delivered', 'returned', 'overdue')")
+	List<BoardGameOrder> findRentedOrders();
+
+
 	List<BoardGameOrder> findByOrder_DateBetween(LocalDateTime from, LocalDateTime to);
 
 	List<BoardGameOrder> findByOrder_ReturnDateBetween(LocalDateTime from, LocalDateTime to);
