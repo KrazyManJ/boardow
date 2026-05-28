@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useSession, signIn, signOut } from "next-auth/react";
+import { useSession, signIn } from "next-auth/react";
 import { useCart } from "@/components/providers/CartProvider";
 import { useEffect, useRef, useState } from "react";
+import { useFederatedLogout } from "@/hooks/useFederatedLogout";
+import { useAdminState } from "@/hooks/useAdminState";
 
 export default function Header() {
   const { data: session } = useSession();
+  const isAdmin = useAdminState();
+  const signOut = useFederatedLogout();
   const cart = useCart();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -20,14 +24,14 @@ export default function Header() {
   }, []);
 
   return (
-    <header className="rounded-[0px] border-b border-slate-200 bg-white px-6 py-4 shadow-sm">
-      <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4">
+    <header className="rounded-none border-b border-slate-200 bg-white px-6 py-4 shadow-sm">
+      <div className="mx-auto flex max-w-350 items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link href="/" className="text-xl font-bold text-slate-900">BOARDOW</Link>
           <nav className="flex items-center gap-4 text-sm text-slate-600">
             <Link href="/">Home</Link>
-            <Link href="/my-rentals">My Rentals</Link>
-            <Link href="/admin">Admin Panel</Link>
+            {session ? <Link href="/my-rentals">My Rentals</Link> : null}
+            {isAdmin ? <Link href="/admin">Admin Panel</Link> : null}
           </nav>
         </div>
 

@@ -32,10 +32,15 @@ export default function CartPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
 
+  const [mounted, setMounted] = useState(false);
   const [addrStreet, setAddrStreet] = useState("");
   const [addrBuilding, setAddrBuilding] = useState("");
   const [addrCity, setAddrCity] = useState("");
   const [addrZip, setAddrZip] = useState("");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -104,6 +109,19 @@ export default function CartPage() {
   const { clear } = useCart();
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
+
+  if (!mounted) {
+    return (
+      <main className="min-h-screen bg-slate-100 text-slate-900">
+        <div className="mx-auto max-w-275 px-4 py-8">
+          <div className="rounded-4xl bg-white p-6 shadow-sm">
+            <div className="text-lg font-semibold">Loading cart...</div>
+            <p className="mt-2 text-sm text-slate-600">Preparing your rental details.</p>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const confirmRental = async () => {
     setOrderError(null);

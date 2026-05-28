@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { signIn, useSession } from "next-auth/react";
+import { useAdminState } from "@/hooks/useAdminState";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
 
@@ -18,47 +19,66 @@ type InventoryRecord = {
   boardGameName: string;
 };
 
+type SearchGame = {
+  id: number;
+  name: string;
+};
+
+type InventoryApiRecord = {
+  id: number;
+  quantity: number;
+  pricePerPiecePerDay?: string | number | null;
+  boardGameId: number;
+  boardGameName?: string | null;
+};
+
+type OrderItem = {
+  boardGameName?: string | null;
+  boardGameId?: number | string | null;
+  pricePerPiece?: number | string | null;
+  quantity?: number | null;
+};
+
+type OrderRecord = {
+  id: number;
+  statusName?: string | null;
+  userDisplayName?: string | null;
+  username?: string | null;
+  date?: string | null;
+  returnDate?: string | null;
+  items?: OrderItem[];
+};
+
+type OrderStatus = {
+  id: number;
+  name?: string | null;
+};
+
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
 export default function AdminPage() {
   const { data: session, status } = useSession();
+  const isAdmin = useAdminState();
   const [games, setGames] = useState<BoardGameOption[]>([]);
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
   const [activeTab, setActiveTab] = useState<"orders" | "inventory">("orders");
-  const [orders, setOrders] = useState<any[]>([]);
-  const [statuses, setStatuses] = useState<any[]>([]);
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<number | "">("");
   const [newQuantity, setNewQuantity] = useState("1");
   const [newPrice, setNewPrice] = useState("0");
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (status !== "authenticated") {
-      return;
-    }
-
-    void loadAdminData();
-    if (activeTab === "orders") {
-      void loadOrders();
-      void loadStatuses();
-    }
-  }, [status, session?.accessToken]);
-
-  useEffect(() => {
-    if (status !== "authenticated") return;
-    if (activeTab === "orders") {
-      void loadOrders();
-      void loadStatuses();
-    }
-  }, [activeTab]);
+  const [currentTime] = useState(() => Date.now());
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
-    const token = (session as any)?.accessToken as string | undefined;
+    const token = session?.accessToken;
     return token ? { Authorization: `Bearer ${token}` } : {};
-  }, [session]);
+  }, [session?.accessToken]);
 
   const handleError = useCallback((err: unknown, defaultMessage: string) => {
     if (err instanceof Error) {
@@ -79,10 +99,104 @@ export default function AdminPage() {
     }
   }, []);
 
+  const loadAdminData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const authHeaders = getAuthHeaders();
+      const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, {
+        headers: { ...authHeaders },
+      });
+
+      if (!inventoryResponse.ok) {
+        setInventory([]);
+        throw new Error(`Failed to load inventory (${inventoryResponse.status})`);
+      }
+
+      const inventoryData = await inventoryResponse.json();
+      setInventory(
+        Array.isArray(inventoryData)
+          ? (inventoryData as InventoryApiRecord[]).map((record) => ({
+              id: record.id,
+              quantity: record.quantity,
+              pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
+              boardGameId: record.boardGameId,
+              boardGameName: record.boardGameName ?? "Unknown",
+            }))
+          : []
+      );
+    } catch (err) {
+      handleError(err, "Unable to load admin data.");
+    } finally {
+      setLoading(false);
+    }
+  }, [getAuthHeaders, handleError]);
+
+  const loadStatuses = useCallback(async () => {
+    try {
+      const authHeaders = getAuthHeaders();
+      const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders } });
+      if (!res.ok) throw new Error(`Failed to load statuses (${res.status})`);
+      const data = await res.json();
+      setStatuses(Array.isArray(data) ? (data as OrderStatus[]) : []);
+    } catch {
+      // Ignore here; the main error area is driven by loadAdminData/loadOrders.
+    }
+  }, [getAuthHeaders]);
+
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const authHeaders = getAuthHeaders();
+      const res = await fetch(`${BACKEND_URL}/orders`, { headers: { ...authHeaders } });
+      if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
+      const data = await res.json();
+      const arr = Array.isArray(data) ? [...(data as OrderRecord[])] : [];
+      arr.sort((a, b) => {
+        const da = a?.date ? new Date(a.date).getTime() : 0;
+        const db = b?.date ? new Date(b.date).getTime() : 0;
+        return db - da;
+      });
+      setOrders(arr);
+    } catch (err) {
+      handleError(err, "Unable to load orders.");
+    } finally {
+      setLoading(false);
+    }
+  }, [getAuthHeaders, handleError]);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !isAdmin) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      void loadAdminData();
+      if (activeTab === "orders") {
+        void loadOrders();
+        void loadStatuses();
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [activeTab, isAdmin, loadAdminData, loadOrders, loadStatuses, status]);
+
+  useEffect(() => {
+    if (status !== "authenticated" || !isAdmin || activeTab !== "orders") return;
+    const timeoutId = window.setTimeout(() => {
+      void loadOrders();
+      void loadStatuses();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [activeTab, isAdmin, loadOrders, loadStatuses, status]);
+
   // Debounced search for games
   useEffect(() => {
     if (searchQuery.trim() === "") {
-      setGames([]);
       return;
     }
 
@@ -104,10 +218,14 @@ export default function AdminPage() {
         }
 
         const data = await response.json();
-        const searchResults = data.content ?? (Array.isArray(data) ? data : []);
-        setGames(searchResults.map((game: any) => ({ id: game.id, name: game.name })));
-      } catch (err: any) {
-        if (err?.name !== "AbortError") {
+        const searchResults = Array.isArray(data.content)
+          ? (data.content as SearchGame[])
+          : Array.isArray(data)
+            ? (data as SearchGame[])
+            : [];
+        setGames(searchResults.map((game) => ({ id: game.id, name: game.name })));
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== "AbortError") {
           handleError(err, "Failed to search for games.");
         }
       } finally {
@@ -121,77 +239,8 @@ export default function AdminPage() {
     };
   }, [searchQuery, getAuthHeaders, handleError]);
 
-  const loadAdminData = async () => {
-    setLoading(true);
-    setError(null);
-    setSuccess(null);
-
-    try {
-      const authHeaders = getAuthHeaders();
-      const inventoryResponse = await fetch(`${BACKEND_URL}/inventory`, {
-        headers: { ...authHeaders },
-      });
-
-      if (!inventoryResponse.ok) {
-        setInventory([]);
-        throw new Error(`Failed to load inventory (${inventoryResponse.status})`);
-      }
-
-      const inventoryData = await inventoryResponse.json();
-      setInventory(
-        Array.isArray(inventoryData)
-          ? inventoryData.map((record: any) => ({
-              id: record.id,
-              quantity: record.quantity,
-              pricePerPiecePerDay: String(record.pricePerPiecePerDay ?? "0"),
-              boardGameId: record.boardGameId,
-              boardGameName: record.boardGameName ?? "Unknown",
-            }))
-          : []
-      );
-    } catch (err) {
-      handleError(err, "Unable to load admin data.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadStatuses = async () => {
-    try {
-      const authHeaders = getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/orders/statuses`, { headers: { ...authHeaders } });
-      if (!res.ok) throw new Error(`Failed to load statuses (${res.status})`);
-      const data = await res.json();
-      setStatuses(Array.isArray(data) ? data : []);
-    } catch (err) {
-      // ignore here; will be handled by main error area if needed
-    }
-  };
-
-  const loadOrders = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const authHeaders = getAuthHeaders();
-      const res = await fetch(`${BACKEND_URL}/orders`, { headers: { ...authHeaders } });
-      if (!res.ok) throw new Error(`Failed to load orders (${res.status})`);
-      const data = await res.json();
-      const arr = Array.isArray(data) ? data : [];
-      arr.sort((a: any, b: any) => {
-        const da = a?.date ? new Date(a.date).getTime() : 0;
-        const db = b?.date ? new Date(b.date).getTime() : 0;
-        return db - da;
-      });
-      setOrders(arr);
-    } catch (err) {
-      handleError(err, "Unable to load orders.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const updateOrderStatus = async (orderId: number, statusName: string) => {
-    const statusObj = statuses.find((s: any) => s.name?.toLowerCase() === statusName.toLowerCase());
+    const statusObj = statuses.find((status) => status.name?.toLowerCase() === statusName.toLowerCase());
     if (!statusObj) {
       setError(`Status '${statusName}' not found.`);
       return;
@@ -325,6 +374,19 @@ export default function AdminPage() {
     );
   };
 
+  const formatOrderItems = (items?: OrderItem[]) =>
+    items?.map((item) => item.boardGameName || item.boardGameId || "Unknown").join(", ") ?? "-";
+
+  const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString() : "-");
+
+  const getDaysLate = (order: OrderRecord) => {
+    if (!order.returnDate) {
+      return 0;
+    }
+
+    return Math.max(0, Math.ceil((currentTime - new Date(order.returnDate).getTime()) / MS_PER_DAY));
+  };
+
   const totalPieces = useMemo(() => inventory.reduce((sum, record) => sum + Number(record.quantity), 0), [inventory]);
   const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]);
   const utilization = useMemo(() => (inventory.length ? Math.min(100, Math.round((inventory.length / (inventory.length + 3)) * 100)) : 0), [inventory]);
@@ -332,8 +394,8 @@ export default function AdminPage() {
   if (status === "loading") {
     return (
       <main className="min-h-screen bg-slate-100 text-slate-900">
-        <div className="mx-auto flex min-h-screen max-w-[800px] items-center justify-center px-4 py-6">
-          <div className="rounded-[32px] border border-slate-200 bg-white px-8 py-10 shadow-sm text-center">
+        <div className="mx-auto flex min-h-screen max-w-200 items-center justify-center px-4 py-6">
+          <div className="rounded-4xl border border-slate-200 bg-white px-8 py-10 text-center shadow-sm">
             <div className="text-lg font-semibold text-slate-900">Checking authentication...</div>
             <p className="mt-3 text-sm text-slate-500">Hold on while we verify your session.</p>
           </div>
@@ -345,8 +407,8 @@ export default function AdminPage() {
   if (status === "unauthenticated") {
     return (
       <main className="min-h-screen bg-slate-100 text-slate-900">
-        <div className="mx-auto flex min-h-screen max-w-[800px] items-center justify-center px-4 py-6">
-          <div className="rounded-[32px] border border-slate-200 bg-white px-8 py-10 shadow-sm text-center">
+        <div className="mx-auto flex min-h-screen max-w-200 items-center justify-center px-4 py-6">
+          <div className="rounded-4xl border border-slate-200 bg-white px-8 py-10 text-center shadow-sm">
             <div className="text-2xl font-semibold text-slate-900">Admin access required</div>
             <p className="mt-3 text-sm text-slate-500">Please sign in with Keycloak to manage inventory.</p>
             <button
@@ -361,13 +423,26 @@ export default function AdminPage() {
     );
   }
 
+  if (!isAdmin) {
+    return (
+      <main className="min-h-screen bg-slate-100 text-slate-900">
+        <div className="mx-auto flex min-h-screen max-w-200 items-center justify-center px-4 py-6">
+          <div className="rounded-4xl border border-slate-200 bg-white px-8 py-10 text-center shadow-sm">
+            <div className="text-2xl font-semibold text-slate-900">Admin access required</div>
+            <p className="mt-3 text-sm text-slate-500">Your Keycloak account does not have the admin role.</p>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
-      <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-350 px-4 py-6 sm:px-6 lg:px-8">
         {/* Global Header renders in layout; local header removed to avoid duplicates */}
 
         <section className="grid gap-6 lg:grid-cols-[320px_1fr]">
-          <aside className="space-y-6 rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+          <aside className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Inventory & stats</div>
               <div className="space-y-3 rounded-3xl bg-slate-50 p-4">
@@ -390,7 +465,7 @@ export default function AdminPage() {
             </div>
           </aside>
 
-          <div className="space-y-6 rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <button onClick={() => setActiveTab("orders")} className={`rounded-2xl px-4 py-2 text-sm font-semibold ${activeTab==="orders"?"bg-slate-900 text-white":"bg-transparent text-slate-700"}`}>Orders</button>
@@ -427,8 +502,8 @@ export default function AdminPage() {
                             <tr key={o.id} className="border-t">
                               <td className="px-3 py-2">#{o.id}</td>
                               <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                              <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
-                              <td className="px-3 py-2">{new Date(o.date).toLocaleDateString()} - {new Date(o.returnDate).toLocaleDateString()}</td>
+                              <td className="px-3 py-2">{formatOrderItems(o.items)}</td>
+                              <td className="px-3 py-2">{formatDate(o.date)} - {formatDate(o.returnDate)}</td>
                               <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button></td>
                             </tr>
                           ))}
@@ -461,7 +536,7 @@ export default function AdminPage() {
                             <tr key={o.id} className="border-t">
                               <td className="px-3 py-2">#{o.id}</td>
                               <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                              <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
+                              <td className="px-3 py-2">{formatOrderItems(o.items)}</td>
                               <td className="px-3 py-2">{o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
                               <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button></td>
                             </tr>
@@ -490,13 +565,13 @@ export default function AdminPage() {
                         </thead>
                         <tbody>
                           {orders.filter(o => (o.statusName||"").toLowerCase() === 'overdue').map(o => {
-                            const daysLate = o.returnDate ? Math.max(0, Math.ceil((Date.now() - new Date(o.returnDate).getTime()) / (1000*60*60*24))) : 0;
-                            const fee = (o.items || []).reduce((sum:any, it:any) => sum + (Number(it.pricePerPiece ?? 0) * (it.quantity ?? 1) * daysLate), 0);
+                            const daysLate = getDaysLate(o);
+                            const fee = (o.items || []).reduce((sum, item) => sum + (Number(item.pricePerPiece ?? 0) * (item.quantity ?? 1) * daysLate), 0);
                             return (
                               <tr key={o.id} className="border-t">
                                 <td className="px-3 py-2">#{o.id}</td>
                                 <td className="px-3 py-2">{o.userDisplayName || o.username}</td>
-                                <td className="px-3 py-2">{o.items?.map((it:any)=>it.boardGameName||it.boardGameId).join(', ')}</td>
+                                <td className="px-3 py-2">{formatOrderItems(o.items)}</td>
                                 <td className="px-3 py-2">{o.returnDate ? new Date(o.returnDate).toLocaleDateString() : '-'}</td>
                                 <td className="px-3 py-2">{fee.toFixed(0)} CZK</td>
                                 <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(o.id, 'returned')} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button></td>
@@ -588,7 +663,7 @@ export default function AdminPage() {
               {saving ? "Saving..." : "Add to Inventory"}
             </button>
 
-            <div className="rounded-[32px] border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-4xl border border-slate-200 bg-slate-50 p-4">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-semibold text-slate-900">Currently Offered Inventory</h3>

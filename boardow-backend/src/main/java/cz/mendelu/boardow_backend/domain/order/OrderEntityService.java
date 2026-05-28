@@ -213,4 +213,32 @@ public class OrderEntityService {
         return orderEntityRepository.findByStatus_Name("overdue");
     }
 
+    public void checkAndUpdateOverdueOrders() {
+        log.info("Checking for overdue orders...");
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            Status overdueStatus = getStatusByName("overdue");
+
+            List<OrderEntity> orders = orderEntityRepository.findAll().stream()
+                    .filter(o -> o.getReturnDate() != null &&
+                               !o.getStatus().getName().equals("overdue") &&
+                               o.getReturnDate().isBefore(now))
+                    .toList();
+
+            if (!orders.isEmpty()) {
+                log.info("Found {} orders to mark as overdue", orders.size());
+                for (OrderEntity order : orders) {
+                    order.setStatus(overdueStatus);
+                    orderEntityRepository.save(order);
+                    log.info("Marked order {} as overdue", order.getId());
+                }
+                CacheUtils.evictAllAfterCommit(cacheManager, "orders");
+            } else {
+                log.info("No overdue orders found");
+            }
+        } catch (Exception ex) {
+            log.error("Error while checking for overdue orders", ex);
+        }
+    }
+
 }
