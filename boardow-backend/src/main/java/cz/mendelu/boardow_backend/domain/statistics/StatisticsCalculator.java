@@ -123,6 +123,33 @@ public final class StatisticsCalculator {
         List<BoardGameOrder> orders = periodOrders == null ? List.of() : periodOrders;
         List<InventoryRecord> inventory = allInventory == null ? List.of() : allInventory;
 
+        PeriodicReportPart1 part1 = calculatePeriodicReportPart1(orders, inventory);
+        PeriodicReportPart2 part2 = calculatePeriodicReportPart2(orders);
+
+        return new PeriodicReportDTO(
+                part1.unrentedGames,
+                part1.popularCategories,
+                part2.periodBestsellers,
+                part2.totalRevenue
+        );
+    }
+
+    private record PeriodicReportPart1(
+            List<BoardGameStatsDTO> unrentedGames,
+            Map<String, Long> popularCategories
+    ) {
+    }
+
+    private record PeriodicReportPart2(
+            List<BoardGameStatsDTO> periodBestsellers,
+            BigDecimal totalRevenue
+    ) {
+    }
+
+    private static PeriodicReportPart1 calculatePeriodicReportPart1(
+            List<BoardGameOrder> orders,
+            List<InventoryRecord> inventory
+    ) {
         Set<Long> rentedGameIds = orders.stream()
                 .map(BoardGameOrder::getBoardGame)
                 .filter(Objects::nonNull)
@@ -152,6 +179,10 @@ public final class StatisticsCalculator {
                         Collectors.counting()
                 ));
 
+        return new PeriodicReportPart1(unrentedGames, popularCategories);
+    }
+
+    private static PeriodicReportPart2 calculatePeriodicReportPart2(List<BoardGameOrder> orders) {
         List<BoardGameStatsDTO> periodBestsellers = orders.stream()
                 .filter(order -> order.getBoardGame() != null)
                 .collect(Collectors.groupingBy(
@@ -184,7 +215,7 @@ public final class StatisticsCalculator {
                 })
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        return new PeriodicReportDTO(unrentedGames, popularCategories, periodBestsellers, totalRevenue);
+        return new PeriodicReportPart2(periodBestsellers, totalRevenue);
     }
 }
 
