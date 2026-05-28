@@ -61,7 +61,7 @@ export default function PayPage() {
       <div className="mx-auto max-w-[800px] px-4 py-12">
         <div className="rounded-2xl bg-white p-8 shadow">
           <h1 className="text-2xl font-semibold">Mock Payment</h1>
-          <p className="mt-2 text-sm text-slate-600">Order #{params.id}</p>
+          <p className="mt-2 text-sm text-slate-600">Order #{id ?? "—"}</p>
 
           {error && <div className="mt-4 rounded bg-rose-50 p-3 text-rose-700">{error}</div>}
 
