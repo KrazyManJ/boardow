@@ -135,6 +135,92 @@ class StatisticsUnitTests {
         assertEquals(6, dto.currentlyRentedCount());
         assertEquals(85.71, dto.rentedPercentage().doubleValue(), 0.01);
         assertEquals(1L, dto.outOfStockCount());
+
+        assertEquals(new BigDecimal("85.71"), dto.rentedPercentage());
+    }
+
+    @Test
+    void calculateWarehouseStats_outOfStockBoundary_whenCapacityEqualsRented_isCountedAsOutOfStock() {
+        BoardGame g1 = game(1, "G1", "Cat1");
+        BoardGame g2 = game(2, "G2", "Cat2");
+
+        InventoryRecord i1 = inv(1, g1, 3);
+        InventoryRecord i2 = inv(2, g2, 10);
+
+        BoardGameOrder active1 = order(1, 20, g1, LocalDateTime.now(), LocalDateTime.now().plusDays(1), 3, BigDecimal.ONE);
+        BoardGameOrder active2 = order(2, 21, g2, LocalDateTime.now(), LocalDateTime.now().plusDays(1), 2, BigDecimal.ONE);
+
+        WarehouseStatsDTO dto = StatisticsCalculator.calculateWarehouseStats(
+                List.of(i1, i2),
+                List.of(active1, active2)
+        );
+
+        assertEquals(2, dto.totalGamesCount());
+        assertEquals(13, dto.totalInventoryCapacity());
+        assertEquals(5, dto.currentlyRentedCount());
+        assertEquals(1L, dto.outOfStockCount());
+    }
+
+    @Test
+    void calculatePeriodicReport_unrentedPopularCategoriesBestsellersAndRevenue_inclusiveDatesCategorySplittingAndRevenue() {
+
+        BoardGame g1 = game(1, "G1", "Horror, Strategy");
+        BoardGame g2 = game(2, "G2", "Horror,  Strategy ");
+        BoardGame g3 = game(3, "G3", "Comedy");
+
+        List<InventoryRecord> allInventory = List.of(
+                inv(1, g1, 10),
+                inv(2, g2, 10),
+                inv(3, g3, 10)
+        );
+
+        LocalDateTime from = LocalDateTime.of(2026, 1, 1, 10, 0);
+        LocalDateTime to = LocalDateTime.of(2026, 1, 3, 10, 0); // inclusive => 3 days
+
+        BoardGameOrder o1 = order(1, 100, g1, from, to, 2, new BigDecimal("10"));
+        BoardGameOrder o2 = order(2, 101, g2, from, to, 1, new BigDecimal("5"));
+
+        PeriodicReportDTO dto = StatisticsCalculator.calculatePeriodicReport(
+                List.of(o1, o2),
+                allInventory
+        );
+
+        // unrented games: only g3 is unrented
+        assertEquals(1, dto.unrentedGames().size());
+        assertEquals(3L, dto.unrentedGames().get(0).id());
+        assertEquals(0, dto.unrentedGames().get(0).rentalCount());
+
+        // category splitting: "Horror,  Strategy " => should trim into "Horror" + "Strategy"
+        assertEquals(2L, dto.popularCategories().get("Horror"));
+        assertEquals(2L, dto.popularCategories().get("Strategy"));
+
+        assertEquals(2, dto.periodBestsellers().size());
+
+        BigDecimal revenueExpected =
+                // (to-from inclusive => 3 days)
+                BigDecimal.valueOf(3L).multiply(new BigDecimal("10")).multiply(BigDecimal.valueOf(2L))
+                        .add(BigDecimal.valueOf(3L).multiply(new BigDecimal("5")).multiply(BigDecimal.valueOf(1L)));
+        assertEquals(0, dto.totalRevenue().compareTo(revenueExpected));
+    }
+
+    @Test
+    void calculatePeriodicReport_excludesNullDates() {
+        BoardGame g1 = game(1, "G1", "Horror");
+        List<InventoryRecord> allInventory = List.of(inv(1, g1, 10));
+
+        LocalDateTime from = LocalDateTime.of(2026, 1, 1, 10, 0);
+        LocalDateTime to = LocalDateTime.of(2026, 1, 3, 10, 0);
+
+        // order with returnDate null should be excluded from revenue calculation
+        BoardGameOrder nullReturnDate = order(1, 200, g1, from, null, 2, new BigDecimal("10"));
+        BoardGameOrder nullDate = order(1, 201, g1, null, to, 2, new BigDecimal("10"));
+
+        PeriodicReportDTO dto = StatisticsCalculator.calculatePeriodicReport(
+                List.of(nullReturnDate, nullDate),
+                allInventory
+        );
+
+        assertEquals(0, dto.totalRevenue().compareTo(BigDecimal.ZERO));
     }
 
     @Test
@@ -142,6 +228,7 @@ class StatisticsUnitTests {
         BoardGame g1 = game(1, "G1", "Horror, Strategy");
         BoardGame g2 = game(2, "G2", "Horror");
         BoardGame g3 = game(3, "G3", "Comedy");
+
 
         List<InventoryRecord> allInventory = List.of(
                 inv(1, g1, 10),
