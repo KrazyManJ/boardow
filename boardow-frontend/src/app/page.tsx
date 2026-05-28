@@ -170,15 +170,43 @@ export default function Home() {
     if (c && Array.isArray(c)) { setAvailableCategories(c); return; }
     let aborted = false;
     (async () => {
+      const endpoints = [
+        `/api/inventory-categories`, // server-side proxy (preferred)
+        `${BACKEND_URL}/inventory/categories`,
+        `/inventory/categories`,
+        `${BACKEND_URL.replace(/\/+$/, '')}/inventory/categories`,
+      ];
+      // try backend on same host at port 8080 (useful for local dev without NEXT_PUBLIC_BACKEND_URL)
       try {
-        const r = await fetch(`${BACKEND_URL}/inventory/categories`);
-        if (!r.ok) return;
-        const list = await r.json();
-        if (aborted) return;
-        setAvailableCategories(list);
-        writeCatCache(list);
+        if (typeof window !== "undefined") {
+          const host = window.location.hostname;
+          const proto = window.location.protocol;
+          endpoints.push(`${proto}//${host}:8080/inventory/categories`);
+        }
       } catch (e) {
         // ignore
+      }
+      for (const ep of endpoints) {
+        try {
+          const r = await fetch(ep, { credentials: 'include' });
+          if (!r.ok) {
+            // try next
+            // eslint-disable-next-line no-console
+            console.warn('categories fetch failed', { endpoint: ep, status: r.status });
+            continue;
+          }
+          const list = await r.json();
+          if (aborted) return;
+          if (Array.isArray(list)) {
+            setAvailableCategories(list);
+            writeCatCache(list);
+          }
+          return;
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.warn('categories fetch error', { endpoint: ep, err: e?.message ?? e });
+          continue;
+        }
       }
     })();
     return () => { aborted = true; };
