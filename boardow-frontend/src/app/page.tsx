@@ -18,8 +18,7 @@ type BoardGame = {
   playingTime?: string;
   yearPublished?: string;
   averageRating?: string;
-};
-
+  };
 type InventoryItem = {
   id: number; // This is the inventory record's ID
   quantity: number;
@@ -30,7 +29,9 @@ type InventoryItem = {
 type InventoryCardData = BoardGame & {
   inventoryId: number;
   quantity: number;
+  availableStock?: number;
   pricePerPiecePerDay: number;
+  category?: string;
 };
 
 type Bestseller = {
@@ -44,7 +45,9 @@ type InventoryApiItem = {
   boardGameId?: number;
   boardGameName?: string;
   quantity?: number;
+  availableStock?: number;
   pricePerPiecePerDay?: number | string;
+  category?: string;
 };
 
 type InventoryPageResponse = {
@@ -73,6 +76,28 @@ export default function Home() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [bestSellers, setBestSellers] = useState<Bestseller[]>([]);
+    const [availableCategories, setAvailableCategories] = useState<string[]>([]);
+    const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+    const [searchQuery, setSearchQuery] = useState<string>("");
+    const [debouncedSearch, setDebouncedSearch] = useState<string>("");
+
+    // cache categories for 1h
+    const CAT_CACHE_KEY = "boardow.categories.v1";
+    const CAT_TTL = 60 * 60 * 1000;
+
+    function readCatCache() {
+      try {
+        const raw = localStorage.getItem(CAT_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed?.expires && Date.now() > parsed.expires) { localStorage.removeItem(CAT_CACHE_KEY); return null; }
+        return parsed.value;
+      } catch (e) { return null; }
+    }
+
+    function writeCatCache(val: any) {
+      try { localStorage.setItem(CAT_CACHE_KEY, JSON.stringify({ value: val, expires: Date.now() + CAT_TTL })); } catch (e) { }
+    }
   const [trendingLoading, setTrendingLoading] = useState(true);
   const [trendingError, setTrendingError] = useState<string | null>(null);
 
@@ -84,7 +109,16 @@ export default function Home() {
       setError(null);
 
       try {
-        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory?page=${currentPage}&size=${PAGE_SIZE}`, { signal: controller.signal });
+        const params = new URLSearchParams({ page: String(currentPage), size: String(PAGE_SIZE) });
+        if (selectedCategories.length > 0) {
+          // pass selected categories as comma-separated list for server-side OR matching
+          params.append("category", selectedCategories.join(","));
+        }
+        if (debouncedSearch && debouncedSearch.length > 0) {
+          params.append("search", debouncedSearch);
+        }
+
+        const inventoryResponse = await fetch(`${BACKEND_URL}/inventory?${params.toString()}`, { signal: controller.signal });
         if (!inventoryResponse.ok) {
           throw new Error(`Could not load inventory (${inventoryResponse.status})`);
         }
@@ -97,7 +131,9 @@ export default function Home() {
           name: rec.boardGameName ?? "Unknown",
           inventoryId: Number(rec.id ?? 0),
           quantity: Number(rec.quantity ?? 0),
+          availableStock: Number((rec as any).availableStock ?? rec.quantity ?? 0),
           pricePerPiecePerDay: Number(rec.pricePerPiecePerDay ?? 0),
+          category: (rec as any).category ?? "",
         }));
 
         setInventoryCards(mergedCards);
@@ -116,7 +152,65 @@ export default function Home() {
     loadData();
 
     return () => controller.abort();
-  }, [currentPage]);
+  }, [currentPage, selectedCategories, debouncedSearch]);
+
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [selectedCategories, debouncedSearch]);
+
+  // debounce search input to avoid spamming backend
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
+
+  // load available categories on mount
+  useEffect(() => {
+    const c = readCatCache();
+    if (c && Array.isArray(c)) { setAvailableCategories(c); return; }
+    let aborted = false;
+    (async () => {
+      const endpoints = [
+        `/api/inventory-categories`, // server-side proxy (preferred)
+        `${BACKEND_URL}/inventory/categories`,
+        `/inventory/categories`,
+        `${BACKEND_URL.replace(/\/+$/, '')}/inventory/categories`,
+      ];
+      // try backend on same host at port 8080 (useful for local dev without NEXT_PUBLIC_BACKEND_URL)
+      try {
+        if (typeof window !== "undefined") {
+          const host = window.location.hostname;
+          const proto = window.location.protocol;
+          endpoints.push(`${proto}//${host}:8080/inventory/categories`);
+        }
+      } catch (e) {
+        // ignore
+      }
+      for (const ep of endpoints) {
+        try {
+          const r = await fetch(ep, { credentials: 'include' });
+          if (!r.ok) {
+            // try next
+            // eslint-disable-next-line no-console
+            console.warn('categories fetch failed', { endpoint: ep, status: r.status });
+            continue;
+          }
+          const list = await r.json();
+          if (aborted) return;
+          if (Array.isArray(list)) {
+            setAvailableCategories(list);
+            writeCatCache(list);
+          }
+          return;
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.warn('categories fetch error', { endpoint: ep, err: e?.message ?? e });
+          continue;
+        }
+      }
+    })();
+    return () => { aborted = true; };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -201,11 +295,38 @@ export default function Home() {
             <div>
               <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Filters</div>
               <div className="space-y-4 rounded-3xl bg-slate-50 p-4">
+                <div className="text-sm font-medium text-slate-900">Search</div>
+                <div className="mt-3">
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        setDebouncedSearch(searchQuery.trim());
+                        setCurrentPage(0);
+                      }
+                    }}
+                    placeholder="Search games by name"
+                    aria-label="Search games"
+                    className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm focus:outline-none"
+                  />
+                  <div className="mt-3 text-xs text-slate-500">Search is performed server-side.</div>
+                </div>
+
                 <div className="text-sm font-medium text-slate-900">Category</div>
                 <div className="space-y-2 pt-3 text-sm text-slate-700">
-                  {placeholderFilters.map((label) => (
+                  {(availableCategories.length ? availableCategories : placeholderFilters).map((label) => (
                     <label key={label} className="flex items-center gap-3">
-                      <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-amber-400" />
+                      <input
+                        type="checkbox"
+                        checked={selectedCategories.includes(label)}
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedCategories((s) => [...s, label]);
+                          else setSelectedCategories((s) => s.filter((x) => x !== label));
+                        }}
+                        className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-amber-400"
+                      />
                       {label}
                     </label>
                   ))}
@@ -213,18 +334,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="rounded-3xl bg-slate-50 p-4">
-              <div className="text-sm font-medium text-slate-900">Players</div>
-              <div className="mt-4 grid gap-3 text-sm text-slate-700">
-                <div className="rounded-3xl bg-white px-4 py-3 shadow-sm">2</div>
-                <div className="rounded-3xl bg-white px-4 py-3 shadow-sm">to</div>
-                <div className="rounded-3xl bg-white px-4 py-3 shadow-sm">4</div>
-              </div>
-            </div>
-
-            <button className="w-full rounded-3xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-700">
-              Apply
-            </button>
+            
           </aside>
 
           <div className="space-y-6 rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
@@ -249,30 +359,32 @@ export default function Home() {
                       <div className="mt-4 space-y-2">
                         <div className="text-lg font-semibold text-slate-900 hover:underline">{card.name}</div>
                         <div className="text-sm text-slate-600">{card.pricePerPiecePerDay} CZK / day</div>
-                        <div className="text-sm text-slate-500">In Stock: {card.quantity}</div>
+                        <div className="text-sm text-slate-500">{card.category || "Uncategorized"}</div>
+                        <div className="text-sm text-slate-500">In Stock: {card.availableStock ?? card.quantity}</div>
                       </div>
                     </Link>
                         {(() => {
                           const inCart = cartItems.find((ci) => ci.inventoryId === card.inventoryId);
                           const inCartQty = inCart ? inCart.quantity : 0;
-                          const atMax = inCartQty >= card.quantity;
+                          const available = card.availableStock ?? card.quantity ?? 0;
+                          const atMax = inCartQty >= available;
                           return (
                             <button
                               onClick={() => {
-                                const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: card.quantity });
+                                const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: available });
                                 if (!ok) {
                                   // brief visual feedback: alert (could be improved to toast)
                                   alert("Cannot add more than available stock.");
                                 }
                               }}
                               className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
-                                card.quantity === 0 || atMax
+                                available === 0 || atMax
                                   ? "border border-slate-300 bg-white text-slate-400"
                                   : "bg-amber-300 text-slate-900 hover:bg-amber-400"
                               }`}
-                              disabled={card.quantity === 0 || atMax}
+                              disabled={(card.availableStock ?? card.quantity) === 0 || atMax}
                             >
-                              {card.quantity === 0 ? "OUT OF STOCK" : atMax ? "MAX IN CART" : "Add to cart"}
+                              {available === 0 ? "OUT OF STOCK" : atMax ? "MAX IN CART" : "Add to cart"}
                             </button>
                           );
                         })()}

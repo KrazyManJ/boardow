@@ -33,8 +33,11 @@ public class OrderEntityService {
     private final StatusRepository statusRepository;
     private final BoardGameOrderRepository boardGameOrderRepository;
     private final InventoryRecordRepository inventoryRecordRepository;
+    private final cz.mendelu.boardow_backend.domain.inventory.InventoryStockService inventoryStockService;
     private final UserAccountRepository userAccountRepository;
     private final CacheManager cacheManager;
+
+    private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
 
     public CreateOrderResponse createOrder(CreateOrderRequest request, String username) {
         log.info("Creating order for user {} with {} items, returnDate={}", username, request.getItems() == null ? 0 : request.getItems().size(), request.getReturnDate());
@@ -92,16 +95,15 @@ public class OrderEntityService {
     }
 
     private void processOrderItem(OrderEntity order, Long boardGameId, Integer qty) {
-        InventoryRecord inv = inventoryRecordRepository.findFirstByBoardGame_Id(boardGameId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "No inventory for board game " + boardGameId));
+        // lock inventory row to avoid race conditions with concurrent order creation
+        InventoryRecord inv = inventoryRecordRepository.findByBoardGameIdForUpdate(boardGameId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "No inventory for board game " + boardGameId));
 
         if (inv.getBoardGame() == null) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Inventory record has no board game linked: " + inv.getId());
         }
-
-        int borrowedQuantity = calculateBorrowedQuantity(boardGameId);
-        int availableQuantity = inv.getQuantity() - borrowedQuantity;
+        int availableQuantity = inventoryStockService.computeAvailableStock(inv);
 
         if (availableQuantity < qty) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -112,12 +114,7 @@ public class OrderEntityService {
         saveBoardGameOrder(order, inv, qty);
     }
 
-    private int calculateBorrowedQuantity(Long boardGameId) {
-        return boardGameOrderRepository.findUnreturnedOrdersByBoardGameId(boardGameId)
-                .stream()
-                .mapToInt(BoardGameOrder::getQuantity)
-                .sum();
-    }
+
 
     private void saveBoardGameOrder(OrderEntity order, InventoryRecord inv, Integer qty) {
         BoardGameOrder bgo = new BoardGameOrder();

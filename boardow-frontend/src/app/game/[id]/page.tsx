@@ -17,7 +17,7 @@ export default function GamePage() {
   const [quantity, setQuantity] = useState<number>(1);
   const { addItem } = useCart();
   const [invPrice, setInvPrice] = useState<number | null>(null);
-  const [invStock, setInvStock] = useState<number>(0);
+  const [invStock, setInvStock] = useState<number | null>(null);
   const [invRecordId, setInvRecordId] = useState<number | null>(null);
   const [imgError, setImgError] = useState(false);
   useEffect(() => {
@@ -63,7 +63,7 @@ export default function GamePage() {
 
   // Clamp quantity when inventory changes
   useEffect(() => {
-    const inventoryStock = (game?.stock ?? invStock ?? 0);
+    const inventoryStock = (invStock ?? game?.stock ?? 0);
     if (inventoryStock <= 0) {
       setQuantity(0);
     } else if (quantity <= 0) {
@@ -71,7 +71,7 @@ export default function GamePage() {
     } else if (quantity > inventoryStock) {
       setQuantity(inventoryStock);
     }
-  }, [game?.stock]);
+  }, [game?.stock, invStock]);
 
   // Fetch inventory details by board game id
   useEffect(() => {
@@ -87,7 +87,7 @@ export default function GamePage() {
         if (!mounted) return;
         setInvRecordId(Number(data.id ?? null));
         setInvPrice(Number(data.pricePerPiecePerDay ?? data.pricePerPiece ?? 0));
-        setInvStock(Number(data.quantity ?? 0));
+        setInvStock(data.availableStock != null ? Number(data.availableStock) : Number(data.quantity ?? 0));
       } catch (e) {
         // ignore
       }
@@ -116,7 +116,7 @@ export default function GamePage() {
 
   // Prefer inventory endpoint values when available
   const inventoryPrice = invPrice ?? (game.pricePerPiecePerDay ?? null);
-  const inventoryStock = invStock || (game.stock ?? 0);
+  const inventoryStock = (invStock != null ? invStock : (game.stock ?? 0));
   const pricePerDay = inventoryPrice ? Number(inventoryPrice) : 0;
 
   return (

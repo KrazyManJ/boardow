@@ -19,7 +19,8 @@ public class CacheConfig {
     public CacheManager cacheManager() {
         CaffeineCacheManager manager = new CaffeineCacheManager(
                 "boardgames",
-                "inventoryRecords",
+            "inventoryRecords",
+            "inventoryCategories",
                 "users",
                 "userProfiles",
                 "statuses",
