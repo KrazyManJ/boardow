@@ -27,4 +27,10 @@ public interface BoardGameOrderRepository extends ListCrudRepository<BoardGameOr
 
 	@Query("SELECT DISTINCT bgo.boardGame.id FROM BoardGameOrder bgo WHERE bgo.order.returnDate >= :since")
 	List<Long> findDistinctBoardGameIdsByOrderReturnDateAfter(@Param("since") LocalDateTime since);
+
+	@Query("SELECT COALESCE(SUM(bgo.quantity),0) FROM BoardGameOrder bgo WHERE bgo.boardGame.id = :boardGameId AND lower(bgo.order.status.name) IN :names")
+	Integer sumActiveQuantityByBoardGameId(@Param("boardGameId") Long boardGameId, @Param("names") List<String> names);
+
+	@Query("SELECT bgo.boardGame.id, COALESCE(SUM(bgo.quantity),0) FROM BoardGameOrder bgo WHERE bgo.boardGame.id IN :ids AND lower(bgo.order.status.name) IN :names GROUP BY bgo.boardGame.id")
+	List<Object[]> sumActiveQuantitiesByBoardGameIds(@Param("ids") List<Long> ids, @Param("names") List<String> names);
 }

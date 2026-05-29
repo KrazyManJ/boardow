@@ -33,8 +33,11 @@ public class OrderEntityService {
     private final StatusRepository statusRepository;
     private final BoardGameOrderRepository boardGameOrderRepository;
     private final InventoryRecordRepository inventoryRecordRepository;
+    private final cz.mendelu.boardow_backend.domain.inventory.InventoryStockService inventoryStockService;
     private final UserAccountRepository userAccountRepository;
     private final CacheManager cacheManager;
+
+    private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
 
     public CreateOrderResponse createOrder(CreateOrderRequest request, String username) {
         log.info("Creating order for user {} with {} items, returnDate={}", username, request.getItems() == null ? 0 : request.getItems().size(), request.getReturnDate());
@@ -92,16 +95,15 @@ public class OrderEntityService {
     }
 
     private void processOrderItem(OrderEntity order, Long boardGameId, Integer qty) {
-        InventoryRecord inv = inventoryRecordRepository.findFirstByBoardGame_Id(boardGameId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "No inventory for board game " + boardGameId));
+        // lock inventory row to avoid race conditions with concurrent order creation
+        InventoryRecord inv = inventoryRecordRepository.findByBoardGameIdForUpdate(boardGameId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "No inventory for board game " + boardGameId));
 
         if (inv.getBoardGame() == null) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Inventory record has no board game linked: " + inv.getId());
         }
-
-        int borrowedQuantity = calculateBorrowedQuantity(boardGameId);
-        int availableQuantity = inv.getQuantity() - borrowedQuantity;
+        int availableQuantity = inventoryStockService.computeAvailableStock(inv);
 
         if (availableQuantity < qty) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -112,12 +114,7 @@ public class OrderEntityService {
         saveBoardGameOrder(order, inv, qty);
     }
 
-    private int calculateBorrowedQuantity(Long boardGameId) {
-        return boardGameOrderRepository.findUnreturnedOrdersByBoardGameId(boardGameId)
-                .stream()
-                .mapToInt(BoardGameOrder::getQuantity)
-                .sum();
-    }
+
 
     private void saveBoardGameOrder(OrderEntity order, InventoryRecord inv, Integer qty) {
         BoardGameOrder bgo = new BoardGameOrder();
@@ -161,6 +158,27 @@ public class OrderEntityService {
         var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
         for (var o : orders) result.add(mapToDto(o));
         return result;
+    }
+
+    public org.springframework.data.domain.Page<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersPage(String orderId, java.util.List<String> statuses, org.springframework.data.domain.Pageable pageable) {
+        // If orderId provided, perform prefix search (allows incremental searching while typing numbers)
+        if (orderId != null && !orderId.isBlank()) {
+            String prefix = orderId.trim();
+            // only digits are useful for id search; if prefix contains non-digits, return empty page
+            if (!prefix.chars().allMatch(Character::isDigit)) {
+                return new org.springframework.data.domain.PageImpl<>(java.util.List.of(), pageable, 0);
+            }
+            var pageRes = orderEntityRepository.findByOrderIdPrefix(prefix, pageable);
+            return pageRes.map(this::mapToDto);
+        }
+
+        if (statuses != null && !statuses.isEmpty()) {
+            var pageRes = orderEntityRepository.findByStatus_NameIn(statuses, pageable);
+            return pageRes.map(this::mapToDto);
+        }
+
+        var allPage = orderEntityRepository.findAll(pageable);
+        return allPage.map(this::mapToDto);
     }
 
     private cz.mendelu.boardow_backend.domain.order.dto.OrderDto mapToDto(OrderEntity o) {
@@ -211,6 +229,50 @@ public class OrderEntityService {
     @Cacheable(value = "orders", key = "'overdue'")
     public List<OrderEntity> getOverdueOrders() {
         return orderEntityRepository.findByStatus_Name("overdue");
+    }
+
+    public OrderEntity markOrderPaid(Long orderId, String username) {
+        OrderEntity order = orderEntityRepository.findById(orderId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Order not found: " + orderId));
+
+        if (order.getUser() == null || !username.equals(order.getUser().getUsername())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not allowed to pay this order");
+        }
+
+        Status paidStatus = statusRepository.findByName("paid")
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Status 'paid' not present"));
+
+        order.setStatus(paidStatus);
+        return orderEntityRepository.save(order);
+    }
+
+    public void checkAndUpdateOverdueOrders() {
+        log.info("Checking for overdue orders...");
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            Status overdueStatus = getStatusByName("overdue");
+
+            List<OrderEntity> orders = orderEntityRepository.findAll().stream()
+                    .filter(o -> o.getReturnDate() != null &&
+                               !o.getStatus().getName().equals("overdue") &&
+                               o.getReturnDate().isBefore(now))
+                    .toList();
+
+            if (!orders.isEmpty()) {
+                log.info("Found {} orders to mark as overdue", orders.size());
+                for (OrderEntity order : orders) {
+                    order.setStatus(overdueStatus);
+                    orderEntityRepository.save(order);
+                    log.info("Marked order {} as overdue", order.getId());
+                }
+                CacheUtils.evictAllAfterCommit(cacheManager, "orders");
+            } else {
+                log.info("No overdue orders found");
+            }
+        } catch (Exception ex) {
+            log.error("Error while checking for overdue orders", ex);
+        }
     }
 
 }
