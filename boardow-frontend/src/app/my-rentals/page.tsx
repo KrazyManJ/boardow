@@ -19,9 +19,7 @@ export default function MyRentalsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
-  const PAGE_SIZE = 6;
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -82,8 +80,7 @@ export default function MyRentalsPage() {
     return <span className={cls}>{label}</span>;
   };
 
-  const pagedActive = active.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const totalPages = Math.max(1, Math.ceil(active.length / PAGE_SIZE));
+  const pagedActive = active;
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
@@ -151,14 +148,7 @@ export default function MyRentalsPage() {
 
               </div>
 
-              <div className="mt-4 flex items-center justify-between">
-                <div className="text-sm text-slate-600">&nbsp;</div>
-                <div className="flex items-center gap-3">
-                  <button onClick={() => setPage((p) => Math.max(0, p - 1))} disabled={page <= 0} className="rounded-2xl border px-3 py-1 text-sm">Prev</button>
-                  <div className="text-sm">Page {page + 1} of {totalPages}</div>
-                  <button onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))} disabled={page >= totalPages - 1} className="rounded-2xl border px-3 py-1 text-sm">Next</button>
-                </div>
-              </div>
+              
             </section>
 
             <section className="rounded-[20px] bg-white p-6 shadow-sm">
