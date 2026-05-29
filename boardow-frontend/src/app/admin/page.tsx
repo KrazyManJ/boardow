@@ -350,10 +350,7 @@ export default function AdminPage() {
 
   const formatOrderItems = (items?: OrderItem[]) => items?.map((item) => item.boardGameName || item.boardGameId || "Unknown").join(", ") ?? "-";
   const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString() : "-");
-  const getDaysLate = (order: OrderRecord) => (!order.returnDate ? 0 : Math.max(0, Math.ceil((currentTime - new Date(order.returnDate).getTime()) / MS_PER_DAY)));
 
-  const totalPieces = useMemo(() => inventory.reduce((sum, record) => sum + Number(record.quantity), 0), [inventory]);
-  const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]); // záměrně ponecháno (budou-li se vracet další výstrahy)
 
   if (status === "loading") {
     return (
