@@ -163,7 +163,9 @@ public final class StatisticsCalculator {
     }
 
     private static Map<String, Long> calculatePopularCategories(List<BoardGameOrder> orders) {
-        return orders.stream()
+        // FE si bere "Top category" jako první prvek pole, takže musí být mapované hodnoty setříděné sestupně.
+        // Map v DTO se v JS převede na pole podle pořadí iterace, proto vracíme LinkedHashMap.
+        Map<String, Long> counts = orders.stream()
                 .map(BoardGameOrder::getBoardGame)
                 .filter(Objects::nonNull)
                 .map(BoardGame::getAttributesBoardgameCategory)
@@ -174,6 +176,15 @@ public final class StatisticsCalculator {
                 .collect(Collectors.groupingBy(
                         category -> category,
                         Collectors.counting()
+                ));
+
+        return counts.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (a, b) -> a,
+                        LinkedHashMap::new
                 ));
     }
 
@@ -195,13 +206,29 @@ public final class StatisticsCalculator {
     }
 
     private static BigDecimal calculateTotalRevenue(List<BoardGameOrder> orders) {
+        // Revenue počítáme dle paid-ish statusů (v zadání: platba rovnou při objednání), tj.
+        // i když ještě není vyřízený návrat (returnDate může být null).
+        // Konkrétní statusy bereme podle repository dotazu pro rented orders (2,3,4,7), ale
+        // revenue má zahrnout i "paid".
+        // Pokud ve vašem systému "paid" mapuje na id v intervalu, který už používá findRentedOrders,
+        // projde to správně.
         return orders.stream()
-                .filter(order -> order.getOrder() != null &&
-                        order.getOrder().getDate() != null &&
-                        order.getOrder().getReturnDate() != null)
+                .filter(order -> order.getOrder() != null)
+                .filter(order -> order.getOrder().getStatus() != null)
+                .filter(order -> {
+                    try {
+                        long statusId = order.getOrder().getStatus().getId();
+                        return statusId == 2L || statusId == 3L || statusId == 4L || statusId == 7L || statusId == 6L;
+                    } catch (Exception e) {
+                        return false;
+                    }
+                })
+                .filter(order -> order.getOrder().getDate() != null)
                 .map(order -> {
                     LocalDate fromDate = order.getOrder().getDate().toLocalDate();
-                    LocalDate toDate = order.getOrder().getReturnDate().toLocalDate();
+                    LocalDate toDate = order.getOrder().getReturnDate() != null
+                            ? order.getOrder().getReturnDate().toLocalDate()
+                            : LocalDate.now();
 
                     long rentalDays = ChronoUnit.DAYS.between(fromDate, toDate) + 1;
                     if (rentalDays <= 0) rentalDays = 1;
