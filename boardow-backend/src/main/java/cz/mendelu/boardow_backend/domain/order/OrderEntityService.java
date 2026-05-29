@@ -131,9 +131,11 @@ public class OrderEntityService {
     }
 
     public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersForUser(String username) {
-        UserAccount user = userAccountRepository.findByUsername(username)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "User not found: " + username));
+        var optUser = userAccountRepository.findByUsername(username);
+        if (optUser.isEmpty()) {
+            return java.util.List.of();
+        }
+        UserAccount user = optUser.get();
         var orders = orderEntityRepository.findByUser_Id(user.getId());
 
         var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
