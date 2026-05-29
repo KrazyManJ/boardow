@@ -477,9 +477,25 @@ export default function AdminPage() {
                           <td className="px-3 py-2">{formatDate(order.date)} - {formatDate(order.returnDate)}</td>
                           <td className="px-3 py-2">{order.statusName || '-'}</td>
                           <td className="px-3 py-2">
-                            {((order.statusName||"").toLowerCase() === 'paid') && (<button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button>)}
-                            {((order.statusName||"").toLowerCase() === 'sent' || (order.statusName||"").toLowerCase() === 'delivered') && (<button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button>)}
-                            {((order.statusName||"").toLowerCase() === 'overdue') && (<button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'returned')} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button>)}
+                            <div className="flex flex-row items-center gap-2">
+                              {(["created", "paid"].includes(((order.statusName||"").toLowerCase()))) && (
+                                <button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'cancelled')} className="rounded-2xl bg-rose-600 px-3 py-1 text-sm font-semibold text-white">CANCEL</button>
+                              )}
+
+                              {((order.statusName||"").toLowerCase() === 'paid') && (
+                                <button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button>
+                              )}
+
+
+
+                              {((order.statusName||"").toLowerCase() === 'sent' || (order.statusName||"").toLowerCase() === 'delivered') && (
+                                <button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button>
+                              )}
+
+                              {((order.statusName||"").toLowerCase() === 'overdue') && (
+                                <button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'returned')} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-2"><button onClick={() => void loadOrderById(order.id)} className="text-sm text-slate-600">Details</button></td>
                         </tr>
