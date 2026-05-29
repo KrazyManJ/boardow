@@ -30,6 +30,11 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<"orders" | "inventory">("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
+  const [orderIdQuery, setOrderIdQuery] = useState<string>("");
+  const [selectedStatus, setSelectedStatus] = useState<string>("");
+  const [page, setPage] = useState<number>(0);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [totalPages, setTotalPages] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [selectedGameId, setSelectedGameId] = useState<number | "">("");
@@ -153,23 +158,43 @@ export default function AdminPage() {
     }
   }, [getAuthHeaders]);
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (opts?: { orderId?: string; statuses?: string[]; page?: number; size?: number }) => {
     setLoading(true);
     setError(null);
     try {
       const authHeaders = getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/orders`, { headers: { ...authHeaders }, credentials: "include" });
+      const params = new URLSearchParams();
+      if (opts?.orderId) params.append("orderId", opts.orderId);
+      if (opts?.statuses && opts.statuses.length) params.append("status", opts.statuses.join(","));
+      params.append("page", String(opts?.page ?? page));
+      params.append("size", String(opts?.size ?? pageSize));
+
+      const url = `${BACKEND_URL}/orders${params.toString() ? `?${params.toString()}` : ""}`;
+      const response = await fetch(url, { headers: { ...authHeaders }, credentials: "include" });
       if (!response.ok) throw new Error(`Failed to load orders (${response.status})`);
       const payload = await response.json();
-      const arr = Array.isArray(payload) ? ([...payload] as OrderRecord[]) : Array.isArray((payload as { content?: unknown }).content) ? ((payload as { content: OrderRecord[] }).content as OrderRecord[]) : [];
+
+      // content may be array or paged { content: [...], totalPages }
+      const arr = Array.isArray(payload)
+        ? ([...payload] as OrderRecord[])
+        : Array.isArray((payload as { content?: unknown }).content)
+        ? ((payload as { content: OrderRecord[] }).content as OrderRecord[])
+        : [];
+
       arr.sort((a, b) => (b?.date ? new Date(b.date).getTime() : 0) - (a?.date ? new Date(a.date).getTime() : 0));
       setOrders(arr);
+
+      if (typeof (payload as any).totalPages === "number") {
+        setTotalPages(Number((payload as any).totalPages));
+      } else if (Array.isArray(payload)) {
+        setTotalPages(1);
+      }
     } catch (err) {
       handleError(err, "Unable to load orders.");
     } finally {
       setLoading(false);
     }
-  }, [getAuthHeaders, handleError]);
+  }, [getAuthHeaders, handleError, page, pageSize]);
 
   useEffect(() => {
     if (status !== "authenticated" || !isAdmin) return;
@@ -177,12 +202,21 @@ export default function AdminPage() {
       void loadAdminData();
       void loadStats();
       if (activeTab === "orders") {
-        void loadOrders();
+        void loadOrders({ orderId: orderIdQuery || undefined, statuses: selectedStatus ? [selectedStatus] : undefined, page, size: pageSize });
         void loadStatuses();
       }
     }, 0);
     return () => window.clearTimeout(timeoutId);
   }, [activeTab, isAdmin, loadAdminData, loadOrders, loadStatuses, loadStats, status]);
+
+  // Debounced reload when filters change
+  useEffect(() => {
+    if (status !== "authenticated" || activeTab !== "orders") return;
+    const id = window.setTimeout(() => {
+      void loadOrders({ orderId: orderIdQuery.trim() || undefined, statuses: selectedStatus ? [selectedStatus] : undefined, page, size: pageSize });
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [orderIdQuery, selectedStatus, page, pageSize, status, activeTab, loadOrders]);
 
   useEffect(() => {
     if (searchQuery.trim() === "") return;
@@ -406,75 +440,61 @@ export default function AdminPage() {
                 {error ? <div className="rounded-3xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div> : null}
                 {success ? <div className="rounded-3xl bg-emerald-50 p-4 text-sm text-emerald-700">{success}</div> : null}
 
-                <section className="space-y-6">
-                  <div>
-                    <div className="mb-2 flex items-center justify-between"><div className="text-lg font-semibold">ORDERS TO SHIP</div><div className="text-sm text-slate-600">Status: paid</div></div>
-                    <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
-                      <table className="min-w-full text-sm text-slate-700">
-                        <thead><tr><th className="px-3 py-2 text-left font-semibold">ID</th><th className="px-3 py-2 text-left font-semibold">User</th><th className="px-3 py-2 text-left font-semibold">Game</th><th className="px-3 py-2 text-left font-semibold">Dates</th><th className="px-3 py-2 text-left font-semibold">Action</th></tr></thead>
-                        <tbody>
-                          {orders.filter((order) => (order.statusName || "").toLowerCase() === "paid").map((order) => (
-                            <tr key={order.id} className="border-t">
-                              <td className="px-3 py-2">#{order.id}</td>
-                              <td className="px-3 py-2">{order.userDisplayName || order.username}</td>
-                              <td className="px-3 py-2">{formatOrderItems(order.items)}</td>
-                              <td className="px-3 py-2">{formatDate(order.date)} - {formatDate(order.returnDate)}</td>
-                              <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(order.id, "sent")} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                <div className="mb-4 flex flex-wrap items-end gap-3">
+                  <label className="block">
+                    <div className="text-sm font-medium text-slate-700">Order ID</div>
+                    <input type="text" value={orderIdQuery} onChange={(e) => setOrderIdQuery(e.target.value)} placeholder="Search by order id" className="mt-2 rounded-2xl border border-slate-300 px-3 py-2 text-sm outline-none" />
+                  </label>
 
-                  <div>
-                    <div className="mb-2 flex items-center justify-between"><div className="text-lg font-semibold">ACTIVE ORDERS</div><div className="text-sm text-slate-600">Status: sent or delivered</div></div>
-                    <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
-                      <table className="min-w-full text-sm text-slate-700">
-                        <thead><tr><th className="px-3 py-2 text-left font-semibold">ID</th><th className="px-3 py-2 text-left font-semibold">User</th><th className="px-3 py-2 text-left font-semibold">Game</th><th className="px-3 py-2 text-left font-semibold">Return Date</th><th className="px-3 py-2 text-left font-semibold">Action</th></tr></thead>
-                        <tbody>
-                          {orders.filter((order) => {
-                            const statusName = (order.statusName || "").toLowerCase();
-                            return statusName === "sent" || statusName === "delivered";
-                          }).map((order) => (
-                            <tr key={order.id} className="border-t">
-                              <td className="px-3 py-2">#{order.id}</td>
-                              <td className="px-3 py-2">{order.userDisplayName || order.username}</td>
-                              <td className="px-3 py-2">{formatOrderItems(order.items)}</td>
-                              <td className="px-3 py-2">{formatDate(order.returnDate)}</td>
-                              <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(order.id, "returned")} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                  <label className="block">
+                    <div className="text-sm font-medium text-slate-700">Status</div>
+                    <select value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none">
+                      <option value="">All</option>
+                      {statuses.map((s) => (<option key={s.id} value={s.name || ""}>{s.name}</option>))}
+                    </select>
+                  </label>
+                </div>
 
-                  <div>
-                    <div className="mb-2 flex items-center justify-between"><div className="text-lg font-semibold">OVERDUE ORDERS</div><div className="text-sm text-slate-600">Status: overdue</div></div>
-                    <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
-                      <table className="min-w-full text-sm text-slate-700">
-                        <thead><tr><th className="px-3 py-2 text-left font-semibold">ID</th><th className="px-3 py-2 text-left font-semibold">User</th><th className="px-3 py-2 text-left font-semibold">Game</th><th className="px-3 py-2 text-left font-semibold">Expected Return</th><th className="px-3 py-2 text-left font-semibold">Late Fee</th><th className="px-3 py-2 text-left font-semibold">Action</th></tr></thead>
-                        <tbody>
-                          {orders.filter((order) => (order.statusName || "").toLowerCase() === "overdue").map((order) => {
-                            const daysLate = getDaysLate(order);
-                            const fee = (order.items || []).reduce((sum, item) => sum + Number(item.pricePerPiece ?? 0) * Number(item.quantity ?? 1) * daysLate, 0);
-                            return (
-                              <tr key={order.id} className="border-t">
-                                <td className="px-3 py-2">#{order.id}</td>
-                                <td className="px-3 py-2">{order.userDisplayName || order.username}</td>
-                                <td className="px-3 py-2">{formatOrderItems(order.items)}</td>
-                                <td className="px-3 py-2">{formatDate(order.returnDate)}</td>
-                                <td className="px-3 py-2">{fee.toFixed(0)} CZK</td>
-                                <td className="px-3 py-2"><button disabled={saving} onClick={() => void updateOrderStatus(order.id, "returned")} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button></td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                <div className="overflow-x-auto rounded-lg border border-slate-100 bg-white p-2">
+                  <table className="min-w-full text-sm text-slate-700">
+                    <thead>
+                      <tr>
+                        <th className="px-3 py-2 text-left font-semibold">ID</th>
+                        <th className="px-3 py-2 text-left font-semibold">User</th>
+                        <th className="px-3 py-2 text-left font-semibold">Game</th>
+                        <th className="px-3 py-2 text-left font-semibold">Dates</th>
+                        <th className="px-3 py-2 text-left font-semibold">Status</th>
+                        <th className="px-3 py-2 text-left font-semibold">Action</th>
+                        <th className="px-3 py-2 text-left font-semibold">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orders.map((order) => (
+                        <tr key={order.id} className="border-t">
+                          <td className="px-3 py-2">#{order.id}</td>
+                          <td className="px-3 py-2">{order.userDisplayName || order.username}</td>
+                          <td className="px-3 py-2">{formatOrderItems(order.items)}</td>
+                          <td className="px-3 py-2">{formatDate(order.date)} - {formatDate(order.returnDate)}</td>
+                          <td className="px-3 py-2">{order.statusName || '-'}</td>
+                          <td className="px-3 py-2">
+                            {((order.statusName||"").toLowerCase() === 'paid') && (<button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'sent')} className="rounded-2xl bg-amber-300 px-3 py-1 text-sm font-semibold">MARK AS SENT</button>)}
+                            {((order.statusName||"").toLowerCase() === 'sent' || (order.statusName||"").toLowerCase() === 'delivered') && (<button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'returned')} className="rounded-2xl bg-slate-900 px-3 py-1 text-sm font-semibold text-white">MARK RETURNED</button>)}
+                            {((order.statusName||"").toLowerCase() === 'overdue') && (<button disabled={saving} onClick={() => void updateOrderStatus(order.id, 'returned')} className="rounded-2xl bg-emerald-300 px-3 py-1 text-sm font-semibold">RESOLVE</button>)}
+                          </td>
+                          <td className="px-3 py-2"><button onClick={() => void loadOrderById(order.id)} className="text-sm text-slate-600">Details</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between">
+                  <div className="text-sm text-slate-600">Page {page+1} of {totalPages}</div>
+                  <div className="flex items-center gap-2">
+                    <button disabled={page <= 0} onClick={() => { const np = Math.max(0, page-1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize }); }} className="rounded-2xl border px-3 py-1 text-sm">Prev</button>
+                    <button disabled={page+1 >= totalPages} onClick={() => { const np = Math.min(totalPages-1, page+1); setPage(np); void loadOrders({ orderId: orderIdQuery, statuses: selectedStatus ? [selectedStatus] : [], page: np, size: pageSize }); }} className="rounded-2xl border px-3 py-1 text-sm">Next</button>
                   </div>
-                </section>
+                </div>
               </div>
             )}
 
