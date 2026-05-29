@@ -353,7 +353,7 @@ export default function AdminPage() {
   const getDaysLate = (order: OrderRecord) => (!order.returnDate ? 0 : Math.max(0, Math.ceil((currentTime - new Date(order.returnDate).getTime()) / MS_PER_DAY)));
 
   const totalPieces = useMemo(() => inventory.reduce((sum, record) => sum + Number(record.quantity), 0), [inventory]);
-  const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]);
+  const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]); // záměrně ponecháno (budou-li se vracet další výstrahy)
 
   if (status === "loading") {
     return (
@@ -401,11 +401,15 @@ export default function AdminPage() {
         <section className="grid gap-6 lg:grid-cols-[320px_1fr]">
           <aside className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
-              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Inventory</div>
-              <div className="rounded-3xl bg-slate-50 p-4">
-                <div className="text-sm font-semibold text-slate-900">Current totals</div>
-                <div className="mt-3 text-sm text-slate-600">Games listed: {inventory.length}</div>
-                <div className="text-sm text-slate-600">Pieces in stock: {totalPieces}</div>
+              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Stats</div>
+              <div className="space-y-3 rounded-3xl bg-slate-50 p-4">
+                <div className="text-sm font-semibold text-slate-900">Warehouse snapshot</div>
+                <div className="grid gap-2 text-sm text-slate-600">
+                  <div>Total games: {warehouseStats?.totalGamesCount ?? "-"}</div>
+                  <div>Rented now: {warehouseStats?.currentlyRentedCount ?? "-"}</div>
+                  <div>Rental utilization: {warehouseStats?.rentedPercentage ?? "-"}</div>
+                  <div>Out of stock: {warehouseStats?.outOfStockCount ?? "-"}</div>
+                </div>
               </div>
             </div>
           </aside>

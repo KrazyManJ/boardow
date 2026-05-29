@@ -215,6 +215,7 @@ public final class StatisticsCalculator {
         return orders.stream()
                 .filter(order -> order.getOrder() != null)
                 .filter(order -> order.getOrder().getStatus() != null)
+                .filter(order -> order.getOrder().getDate() != null)
                 .filter(order -> {
                     try {
                         long statusId = order.getOrder().getStatus().getId();
@@ -223,12 +224,10 @@ public final class StatisticsCalculator {
                         return false;
                     }
                 })
-                .filter(order -> order.getOrder().getDate() != null)
+                .filter(order -> order.getOrder().getReturnDate() != null)
                 .map(order -> {
                     LocalDate fromDate = order.getOrder().getDate().toLocalDate();
-                    LocalDate toDate = order.getOrder().getReturnDate() != null
-                            ? order.getOrder().getReturnDate().toLocalDate()
-                            : LocalDate.now();
+                    LocalDate toDate = order.getOrder().getReturnDate().toLocalDate();
 
                     long rentalDays = ChronoUnit.DAYS.between(fromDate, toDate) + 1;
                     if (rentalDays <= 0) rentalDays = 1;
