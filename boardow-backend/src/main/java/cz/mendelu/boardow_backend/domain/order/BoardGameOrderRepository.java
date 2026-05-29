@@ -17,7 +17,7 @@ public interface BoardGameOrderRepository extends ListCrudRepository<BoardGameOr
 	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.returnDate IS NULL")
 	List<BoardGameOrder> findUnreturnedOrders();
 
-	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.returnDate IS NULL AND bgo.order.status.name IN ('paid', 'delivered', 'returned', 'overdue')")
+	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.status.id IN (2, 3, 4, 7)")
 	List<BoardGameOrder> findRentedOrders();
 
 
