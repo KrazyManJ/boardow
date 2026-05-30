@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCart } from "@/components/providers/CartProvider";
 import { useFederatedLogout } from "@/hooks/useFederatedLogout";
 import { signIn, useSession } from "next-auth/react";
+import Toast from "@/components/Toast";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
 
@@ -80,6 +81,8 @@ export default function Home() {
     const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
     const [searchQuery, setSearchQuery] = useState<string>("");
     const [debouncedSearch, setDebouncedSearch] = useState<string>("");
+    const [toastOpen, setToastOpen] = useState(false);
+    const [toastMessage, setToastMessage] = useState("");
 
     // cache categories for 1h
     const CAT_CACHE_KEY = "boardow.categories.v1";
@@ -204,7 +207,7 @@ export default function Home() {
           return;
         } catch (e) {
           // eslint-disable-next-line no-console
-          console.warn('categories fetch error', { endpoint: ep, err: e?.message ?? e });
+          console.warn('categories fetch error', { endpoint: ep, err: e instanceof Error ? e.message : String(e) });
           continue;
         }
       }
@@ -371,12 +374,15 @@ export default function Home() {
                           return (
                             <button
                               onClick={() => {
-                                const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: available });
-                                if (!ok) {
-                                  // brief visual feedback: alert (could be improved to toast)
-                                  alert("Cannot add more than available stock.");
-                                }
-                              }}
+                                  const ok = addItem({ inventoryId: card.inventoryId, boardGameId: card.id, name: card.name, pricePerPiecePerDay: card.pricePerPiecePerDay, maxStock: available });
+                                  if (ok) {
+                                    setToastMessage(`Added 1 × ${card.name} to cart`);
+                                    setToastOpen(true);
+                                  } else {
+                                    // brief visual feedback when limit reached
+                                    console.warn("Cannot add more than available stock.");
+                                  }
+                                }}
                               className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
                                 available === 0 || atMax
                                   ? "border border-slate-300 bg-white text-slate-400"
@@ -416,6 +422,7 @@ export default function Home() {
         </section>
 
         {/* footer removed per design request */}
+        <Toast open={toastOpen} message={toastMessage} onClose={() => setToastOpen(false)} />
       </div>
     </main>
   );

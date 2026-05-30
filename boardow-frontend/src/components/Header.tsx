@@ -36,9 +36,14 @@ export default function Header() {
         </div>
 
         <div className="flex items-center gap-4">
-          <Link href="/cart" className="relative rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50">
-            Cart
-            <span className="ml-2 inline-block rounded-full bg-amber-300 px-2 py-0.5 text-xs font-medium text-slate-900">{cart.totalItems}</span>
+          <Link href="/cart" aria-label={`Cart, ${cart.totalItems} items`} className="relative rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-slate-900" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M3 3h2l.4 2M7 13h10l4-8H5.4" />
+              <circle cx="10" cy="19" r="1" />
+              <circle cx="18" cy="19" r="1" />
+            </svg>
+            <span className="sr-only">Cart</span>
+            <span className="ml-1 inline-block rounded-full bg-amber-300 px-2 py-0.5 text-xs font-medium text-slate-900">{cart.totalItems}</span>
           </Link>
 
           {session ? (

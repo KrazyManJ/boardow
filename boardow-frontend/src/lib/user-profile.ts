@@ -53,7 +53,7 @@ export function createEmptyUserProfileFormState(): UserProfileFormState {
   };
 }
 
-export function userInfoToFormState(userInfo: Partial<UserInfo> | null | undefined): UserProfileFormState {
+export function userInfoToFormState(userInfo: any | null | undefined): UserProfileFormState {
   return {
     username: userInfo?.username ?? "",
     email: userInfo?.email ?? "",

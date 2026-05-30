@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useCart } from "@/components/providers/CartProvider";
 import { useSession } from "next-auth/react";
 import { useParams } from "next/navigation";
+import Toast from "@/components/Toast";
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
 
@@ -20,6 +21,8 @@ export default function GamePage() {
   const [invStock, setInvStock] = useState<number | null>(null);
   const [invRecordId, setInvRecordId] = useState<number | null>(null);
   const [imgError, setImgError] = useState(false);
+  const [toastOpen, setToastOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
   useEffect(() => {
     // reset image error when the cover changes so retries can attempt to load
     setImgError(false);
@@ -197,10 +200,15 @@ export default function GamePage() {
                       return (
                         <button
                           onClick={() => {
-                            const inventoryIdToUse = invRecordId ?? (game.inventoryId ?? null);
-                            const ok = addItem({ inventoryId: inventoryIdToUse, boardGameId: game.id, name: game.name, pricePerPiecePerDay: Number(game.pricePerPiecePerDay ?? inventoryPrice ?? 0), maxStock: inventoryStock, quantity });
-                            if (!ok) alert("Cannot add more than available stock.");
-                          }}
+                              const inventoryIdToUse = invRecordId ?? (game.inventoryId ?? null);
+                              const ok = addItem({ inventoryId: inventoryIdToUse, boardGameId: game.id, name: game.name, pricePerPiecePerDay: Number(game.pricePerPiecePerDay ?? inventoryPrice ?? 0), maxStock: inventoryStock, quantity });
+                              if (ok) {
+                                setToastMessage(`Added ${quantity} × ${game.name} to cart`);
+                                setToastOpen(true);
+                              } else {
+                                console.warn("Cannot add more than available stock.");
+                              }
+                            }}
                           className={`mt-5 w-full rounded-3xl px-4 py-3 text-sm font-semibold transition ${
                             disabled
                               ? "border border-slate-300 bg-white text-slate-400"
@@ -218,6 +226,7 @@ export default function GamePage() {
             </div>
           </div>
         </section>
+        <Toast open={toastOpen} message={toastMessage} onClose={() => setToastOpen(false)} />
       </div>
     </main>
   );
