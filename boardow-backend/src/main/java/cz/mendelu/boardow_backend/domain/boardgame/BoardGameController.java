@@ -58,11 +58,11 @@ public class BoardGameController {
                     @ApiResponse(responseCode = "404", description = "Board game not found", content = @Content)
             }
     )
-    public BoardGameDTO getGame(@Parameter(description = "Board game identifier", required = true, example = "1") @PathVariable("id") Long id) {
+    public BoardGameDTO getGame(@PathVariable @Parameter(description = "Board game identifier", required = true, example = "1") Long id) {
         return boardGameService.getById(id);
     }
 
-    @GetMapping("/search")
+    @PostMapping("/search")
     @Operation(
             summary = "Search board games",
             description = "Searches board games by name (contains, case-insensitive)",
@@ -79,24 +79,24 @@ public class BoardGameController {
         return boardGameService.search(query, page, size);
     }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(
-            summary = "Create board game",
-            description = "Creates a new board game (admin only)",
-            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = "Board game details to create",
-                    required = true,
-                    content = @Content(schema = @Schema(implementation = BoardGameCreateDTO.class))
-            ),
-            responses = {
-                    @ApiResponse(responseCode = "201", description = "Board game created successfully",
-                            content = @Content(schema = @Schema(implementation = BoardGameDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Validation failed", content = @Content)
-            }
-    )
-    public BoardGameDTO createGame(@RequestBody BoardGameCreateDTO dto) {
-        return boardGameService.create(dto);
-    }
+//    @PostMapping
+//    @ResponseStatus(HttpStatus.CREATED)
+//    @Operation(
+//            summary = "Create board game",
+//            description = "Creates a new board game (admin only)",
+//            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+//                    description = "Board game details to create",
+//                    required = true,
+//                    content = @Content(schema = @Schema(implementation = BoardGameCreateDTO.class))
+//            ),
+//            responses = {
+//                    @ApiResponse(responseCode = "201", description = "Board game created successfully",
+//                            content = @Content(schema = @Schema(implementation = BoardGameDTO.class))),
+//                    @ApiResponse(responseCode = "400", description = "Validation failed", content = @Content)
+//            }
+//    )
+//    public BoardGameDTO createGame(@RequestBody BoardGameCreateDTO dto) {
+//        return boardGameService.create(dto);
+//    }
 }
 
