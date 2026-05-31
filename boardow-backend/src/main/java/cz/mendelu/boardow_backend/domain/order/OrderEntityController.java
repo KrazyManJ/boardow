@@ -3,6 +3,7 @@ package cz.mendelu.boardow_backend.domain.order;
 import cz.mendelu.boardow_backend.domain.order.dto.CreateOrderRequest;
 import cz.mendelu.boardow_backend.domain.order.dto.CreateOrderResponse;
 import cz.mendelu.boardow_backend.domain.order.dto.UpdateStatusRequest;
+import cz.mendelu.boardow_backend.domain.user.JwtUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -41,13 +42,8 @@ public class OrderEntityController {
         @ApiResponse(responseCode = "401", description = "Unauthorized")
     })
     @SecurityRequirement(name = "oauth2")
-    public ResponseEntity<CreateOrderResponse> createOrder(@RequestBody CreateOrderRequest req, @AuthenticationPrincipal Jwt jwt) {
-        String username = jwt.getClaimAsString("preferred_username");
-        if (username == null) {
-            return ResponseEntity.badRequest().build();
-        }
-        var res = orderEntityService.createOrder(req, username);
-        return ResponseEntity.ok(res);
+    public CreateOrderResponse createOrder(@RequestBody CreateOrderRequest req, @AuthenticationPrincipal Jwt jwt) {
+        return orderEntityService.createOrder(req, JwtUser.from(jwt).getUsername());
     }
 
     @GetMapping("/me")
