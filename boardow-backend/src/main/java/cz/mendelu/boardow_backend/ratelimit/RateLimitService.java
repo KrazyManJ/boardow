@@ -13,9 +13,8 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class RateLimitService {
 
-    // Cache to hold IP addresses as keys and their respective Buckets as values
     private final Cache<String, Bucket> cache = Caffeine.newBuilder()
-            .expireAfterAccess(10, TimeUnit.MINUTES) // Automatically clear inactive IPs
+            .expireAfterAccess(10, TimeUnit.MINUTES)
             .build();
 
     public Bucket resolveBucket(String ipAddress) {
@@ -23,8 +22,7 @@ public class RateLimitService {
     }
 
     private Bucket createNewBucket() {
-        // Define a rule: Max 50 requests capacity, refilling 50 tokens every 1 minute
-        Refill refill = Refill.greedy(50, Duration.ofMinutes(1));
+        Refill refill = Refill.greedy(100, Duration.ofMinutes(1));
         Bandwidth limit = Bandwidth.classic(50, refill);
 
         return Bucket.builder()
