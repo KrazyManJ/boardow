@@ -27,7 +27,7 @@ public class Address {
     private String street;
 
     @Column(name = "zip_code")
-    private Integer zipCode;
+    private String zipCode;
 
     @Column(name = "street_number")
     private Integer streetNumber;

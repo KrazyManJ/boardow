@@ -8,14 +8,15 @@ export type UserAddress = {
 export type UserInfo = {
   username: string;
   email: string;
+  isAdmin?: boolean;
   firstName: string;
   lastName: string;
   phoneNumber: string;
+  personalDataFilled?: boolean;
   address?: UserAddress | null;
 };
 
 export type ProfileUpdateRequest = {
-  email: string;
   firstName: string;
   lastName: string;
   phoneNumber: string;
@@ -72,7 +73,6 @@ export function formStateToProfileUpdateRequest(formState: UserProfileFormState)
   const streetNumber = formState.streetNumber.trim() === "" ? undefined : Number(formState.streetNumber);
 
   return {
-    email: formState.email,
     firstName: formState.firstName,
     lastName: formState.lastName,
     phoneNumber: formState.phoneNumber,
