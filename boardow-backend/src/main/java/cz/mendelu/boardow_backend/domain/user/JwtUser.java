@@ -1,19 +1,16 @@
 package cz.mendelu.boardow_backend.domain.user;
 
-import cz.mendelu.boardow_backend.domain.user.dto.UserInfo;
 import lombok.Data;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 @Data
 public class JwtUser {
     private String keycloakId;
     private String username;
     private String email;
-    private String firstName;
-    private String lastName;
     private List<String> roles;
 
     public static JwtUser from(Jwt jwt) {
@@ -21,19 +18,30 @@ public class JwtUser {
         jwtUser.setKeycloakId(jwt.getSubject());
         jwtUser.setUsername(jwt.getClaimAsString("preferred_username"));
         jwtUser.setEmail(jwt.getClaimAsString("email"));
-        jwtUser.setFirstName(jwt.getClaimAsString("given_name"));
-        jwtUser.setLastName(jwt.getClaimAsString("family_name"));
+
+        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+
+        if (realmAccess != null && realmAccess.get("roles") instanceof List<?> roles) {
+            jwtUser.setRoles(
+                    roles.stream()
+                            .filter(String.class::isInstance)
+                            .map(String.class::cast)
+                            .toList()
+            );
+        }
+
         return jwtUser;
     }
 
-    public UserInfo toUserInfo() {
-        UserInfo userInfo = new UserInfo();
-        userInfo.setUsername(username);
-        userInfo.setEmail(email);
-        userInfo.setFirstName(firstName);
-        userInfo.setLastName(lastName);
-        userInfo.setPhoneNumber(Optional.empty());
-        userInfo.setAddress(Optional.empty());
-        return userInfo;
+    public boolean isAdmin() {
+        return roles.contains("admin");
+    }
+
+    public UserAccount toNewUserAccount() {
+        UserAccount userAccount = new UserAccount();
+        userAccount.setKeycloakId(keycloakId);
+        userAccount.setUsername(username);
+        userAccount.setEmail(email);
+        return userAccount;
     }
 }

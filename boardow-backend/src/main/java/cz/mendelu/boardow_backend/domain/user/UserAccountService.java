@@ -1,5 +1,6 @@
 package cz.mendelu.boardow_backend.domain.user;
 
+import cz.mendelu.boardow_backend.domain.user.dto.AddressInfo;
 import cz.mendelu.boardow_backend.domain.user.dto.ProfileUpdateRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,34 +21,28 @@ public class UserAccountService {
     private final AddressRepository addressRepository;
     private final CacheManager cacheManager;
 
+    @Cacheable(value = "userProfiles", key = "#jwtUser.username")
+    public UserInfo getProfile(JwtUser jwtUser) {
+        Optional<UserAccount> opt = userAccountRepository.findByUsername(jwtUser.getUsername());
+        return opt.map(dbUser -> UserInfo.fromCombinationOf(jwtUser, dbUser))
+                .orElseGet(() -> UserInfo.from(jwtUser));
+    }
+
     @Transactional
     public UserInfo updateProfile(JwtUser jwtUser, ProfileUpdateRequest profileUpdateRequest) {
         String username = jwtUser.getUsername();
-        UserAccount user = userAccountRepository.findByUsername(username).orElseGet(() -> {
-            UserAccount userAccount = new UserAccount();
-            userAccount.setUsername(username);
-            return userAccount;
-        });
+        UserAccount user = userAccountRepository.findByUsername(username).orElseGet(jwtUser::toNewUserAccount);
 
-        user.setEmail(profileUpdateRequest.getEmail());
-        user.setFirstName(profileUpdateRequest.getFirstName());
-        user.setLastName(profileUpdateRequest.getLastName());
-        user.setPhoneNumber(profileUpdateRequest.getPhoneNumber());
-
-        Address address = profileUpdateRequest.getAddress().toAddress();
-        addressRepository.save(address);
-        user.setAddress(address);
+        profileUpdateRequest.updateAccountFromThis(user, addressInfo ->
+            addressRepository.getAddressByCityAndStreetAndZipCodeAndStreetNumber(
+                    addressInfo.getCity(), addressInfo.getStreet(), addressInfo.getZipCode(), addressInfo.getStreetNumber()
+            )
+        );
 
         userAccountRepository.save(user);
         CacheUtils.evictAfterCommit(cacheManager, "users", username);
         CacheUtils.evictAfterCommit(cacheManager, "userProfiles", username);
-        return UserInfo.from(user);
-    }
-
-    @Cacheable(value = "userProfiles", key = "#jwtUser.username")
-    public UserInfo getProfile(JwtUser jwtUser) {
-        Optional<UserAccount> opt = userAccountRepository.findByUsername(jwtUser.getUsername());
-        return opt.map(UserInfo::from).orElseGet(jwtUser::toUserInfo);
+        return UserInfo.fromCombinationOf(jwtUser, user);
     }
 }
 
