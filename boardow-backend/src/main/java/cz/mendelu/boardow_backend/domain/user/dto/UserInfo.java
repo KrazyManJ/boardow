@@ -1,43 +1,49 @@
 package cz.mendelu.boardow_backend.domain.user.dto;
 
+import cz.mendelu.boardow_backend.domain.user.JwtUser;
 import cz.mendelu.boardow_backend.domain.user.UserAccount;
+import jakarta.annotation.Nullable;
+import lombok.Builder;
 import lombok.Data;
-import org.springframework.security.oauth2.jwt.Jwt;
+import lombok.NonNull;
 
-import java.util.Optional;
 
 @Data
+@Builder
 public class UserInfo {
     private String username;
     private String email;
+    private Boolean isAdmin;
+    @Nullable
     private String firstName;
+    @Nullable
     private String lastName;
-    private Optional<String> phoneNumber;
-    private Optional<AddressInfo> address;
+    @Nullable
+    private String phoneNumber;
+    @Nullable
+    private AddressInfo address;
 
-    public static UserInfo from(UserAccount user) {
-        UserInfo userInfo = new UserInfo();
-        userInfo.setUsername(user.getUsername());
-        userInfo.setEmail(user.getEmail());
-        userInfo.setFirstName(user.getFirstName());
-        userInfo.setLastName(user.getLastName());
-        userInfo.setPhoneNumber(Optional.ofNullable(user.getPhoneNumber()));
-        if (user.getAddress() != null) {
-            userInfo.setAddress(Optional.of(AddressInfo.from(user.getAddress())));
-        } else {
-            userInfo.setAddress(Optional.empty());
-        }
-        return userInfo;
+    public boolean personalDataFilled() {
+        return firstName != null && lastName != null && phoneNumber != null && address != null;
     }
 
-    public static UserInfo from(Jwt jwt) {
-        UserInfo userInfo = new UserInfo();
-        userInfo.setUsername(jwt.getSubject());
-        userInfo.setEmail(jwt.getClaimAsString("email"));
-        userInfo.setFirstName(jwt.getClaimAsString("given_name"));
-        userInfo.setLastName(jwt.getClaimAsString("family_name"));
-        userInfo.setPhoneNumber(Optional.empty());
-        userInfo.setAddress(Optional.empty());
-        return userInfo;
+    public static UserInfo fromCombinationOf(JwtUser tokenUser, @NonNull UserAccount dbUser) {
+        return UserInfo.builder()
+                .username(tokenUser.getUsername())
+                .email(tokenUser.getEmail())
+                .isAdmin(tokenUser.isAdmin())
+                .firstName(dbUser.getFirstName())
+                .lastName(dbUser.getLastName())
+                .phoneNumber(dbUser.getPhoneNumber())
+                .address(dbUser.getAddress() != null ? AddressInfo.from(dbUser.getAddress()) : null)
+                .build();
+    }
+
+    public static UserInfo from(JwtUser tokenUser) {
+        return UserInfo.builder()
+                .username(tokenUser.getUsername())
+                .email(tokenUser.getEmail())
+                .isAdmin(tokenUser.isAdmin())
+                .build();
     }
 }
