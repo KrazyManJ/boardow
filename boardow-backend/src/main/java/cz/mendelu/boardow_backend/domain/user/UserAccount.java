@@ -23,7 +23,7 @@ public class UserAccount {
     private Long id;
 
     @Column(name = "keycloak_id")
-    private Long keycloakId;
+    private String keycloakId;
 
     @Column(name = "username", unique = true)
     private String username;
