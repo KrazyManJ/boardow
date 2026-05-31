@@ -17,6 +17,10 @@ public interface BoardGameOrderRepository extends ListCrudRepository<BoardGameOr
 	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.returnDate IS NULL")
 	List<BoardGameOrder> findUnreturnedOrders();
 
+	@Query("SELECT bgo FROM BoardGameOrder bgo WHERE bgo.order.status.id IN (2, 3, 4, 7)")
+	List<BoardGameOrder> findRentedOrders();
+
+
 	List<BoardGameOrder> findByOrder_DateBetween(LocalDateTime from, LocalDateTime to);
 
 	List<BoardGameOrder> findByOrder_ReturnDateBetween(LocalDateTime from, LocalDateTime to);

@@ -27,7 +27,7 @@ export default function AdminPage() {
 
   const [games, setGames] = useState<BoardGameOption[]>([]);
   const [inventory, setInventory] = useState<InventoryRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<"orders" | "inventory">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "inventory" | "stats">("orders");
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [orderIdQuery, setOrderIdQuery] = useState<string>("");
@@ -184,8 +184,12 @@ export default function AdminPage() {
       arr.sort((a, b) => (b?.date ? new Date(b.date).getTime() : 0) - (a?.date ? new Date(a.date).getTime() : 0));
       setOrders(arr);
 
-      if (typeof (payload as any).totalPages === "number") {
-        setTotalPages(Number((payload as any).totalPages));
+      const totalPagesValue = typeof (payload as { totalPages?: unknown }).totalPages === "number"
+        ? (payload as { totalPages: number }).totalPages
+        : null;
+
+      if (totalPagesValue !== null) {
+        setTotalPages(totalPagesValue);
       } else if (Array.isArray(payload)) {
         setTotalPages(1);
       }
@@ -346,10 +350,7 @@ export default function AdminPage() {
 
   const formatOrderItems = (items?: OrderItem[]) => items?.map((item) => item.boardGameName || item.boardGameId || "Unknown").join(", ") ?? "-";
   const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString() : "-");
-  const getDaysLate = (order: OrderRecord) => (!order.returnDate ? 0 : Math.max(0, Math.ceil((currentTime - new Date(order.returnDate).getTime()) / MS_PER_DAY)));
 
-  const totalPieces = useMemo(() => inventory.reduce((sum, record) => sum + Number(record.quantity), 0), [inventory]);
-  const lowStockCount = useMemo(() => inventory.filter((record) => Number(record.quantity) <= 1).length, [inventory]);
 
   if (status === "loading") {
     return (
@@ -397,11 +398,10 @@ export default function AdminPage() {
         <section className="grid gap-6 lg:grid-cols-[320px_1fr]">
           <aside className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
-              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Inventory & stats</div>
+              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Stats</div>
               <div className="space-y-3 rounded-3xl bg-slate-50 p-4">
                 <div className="text-sm font-semibold text-slate-900">Warehouse snapshot</div>
-                <div className="mt-3 text-lg font-semibold text-slate-900">{warehouseStats ? `${warehouseStats.totalInventoryCapacity} total pieces` : statsLoading ? "Loading stats..." : "No stats available"}</div>
-                <div className="grid gap-2 pt-3 text-sm text-slate-600">
+                <div className="grid gap-2 text-sm text-slate-600">
                   <div>Total games: {warehouseStats?.totalGamesCount ?? "-"}</div>
                   <div>Rented now: {warehouseStats?.currentlyRentedCount ?? "-"}</div>
                   <div>Rental utilization: {warehouseStats?.rentedPercentage ?? "-"}</div>
@@ -409,24 +409,14 @@ export default function AdminPage() {
                 </div>
               </div>
             </div>
-
-            <div className="rounded-3xl bg-rose-50 p-4">
-              <div className="text-sm font-semibold text-rose-700">! WARNING</div>
-              <div className="mt-2 text-sm text-rose-800">{lowStockCount} games have low or zero stock remaining.</div>
-            </div>
-
-            <div className="rounded-3xl bg-slate-50 p-4">
-              <div className="text-sm font-semibold text-slate-900">Current totals</div>
-              <div className="mt-3 text-sm text-slate-600">Games listed: {inventory.length}</div>
-              <div className="text-sm text-slate-600">Pieces in stock: {totalPieces}</div>
-            </div>
           </aside>
 
           <div className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <button onClick={() => setActiveTab("orders")} className={`rounded-2xl px-4 py-2 text-sm font-semibold ${activeTab === "orders" ? "bg-slate-900 text-white" : "bg-transparent text-slate-700"}`}>Orders</button>
-                <button onClick={() => setActiveTab("inventory")} className={`rounded-2xl px-4 py-2 text-sm font-semibold ${activeTab === "inventory" ? "bg-slate-900 text-white" : "bg-transparent text-slate-700"}`}>Inventory & Stats</button>
+                <button onClick={() => setActiveTab("inventory")} className={`rounded-2xl px-4 py-2 text-sm font-semibold ${activeTab === "inventory" ? "bg-slate-900 text-white" : "bg-transparent text-slate-700"}`}>Inventory</button>
+                <button onClick={() => setActiveTab("stats")} className={`rounded-2xl px-4 py-2 text-sm font-semibold ${activeTab === "stats" ? "bg-slate-900 text-white" : "bg-transparent text-slate-700"}`}>Stats</button>
               </div>
             </div>
 
@@ -542,10 +532,6 @@ export default function AdminPage() {
 
                 <div className="rounded-4xl border border-slate-200 bg-slate-50 p-4">
                   <div className="mb-4 flex items-center justify-between gap-3"><div><h3 className="text-lg font-semibold text-slate-900">Currently Offered Inventory</h3><p className="text-sm text-slate-500">Edit stock or price and save changes for each item.</p></div><div className="text-sm text-slate-600">{inventory.length} entries</div></div>
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    <div className="rounded-3xl bg-white p-4 shadow-sm"><div className="text-sm font-semibold text-slate-900">30-day analytics</div><div className="mt-3 text-sm text-slate-600">Revenue: {periodicReport?.totalRevenue ?? (statsLoading ? "Loading..." : "Unavailable")}</div><div className="mt-3 text-sm text-slate-600">Top category: {periodicReport?.popularCategories[0]?.name ?? "-"}</div><div className="mt-3 text-sm text-slate-600">Most rented: {periodicReport?.periodBestsellers[0]?.name ?? "-"}</div></div>
-                    <div className="rounded-3xl bg-white p-4 shadow-sm"><div className="text-sm font-semibold text-slate-900">Unrented games</div><div className="mt-3 text-sm text-slate-600">{periodicReport?.unrentedGames.length ?? 0} games have no rentals in the last 30 days.</div>{periodicReport?.unrentedGames.slice(0, 3).map((game) => (<div key={game.id} className="mt-3 text-sm text-slate-700">- {game.name}</div>))}</div>
-                  </div>
                   <div className="overflow-x-auto">
                     <table className="min-w-full border-collapse text-left text-sm text-slate-700">
                       <thead><tr><th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">ID</th><th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Game</th><th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Stock</th><th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Price/Day</th><th className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900">Actions</th></tr></thead>
@@ -565,6 +551,51 @@ export default function AdminPage() {
                 </div>
               </>
             )}
+
+            {activeTab === "stats" && (
+              <>
+                {error ? <div className="rounded-3xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div> : null}
+                {success ? <div className="rounded-3xl bg-emerald-50 p-4 text-sm text-emerald-700">{success}</div> : null}
+
+                <div className="mb-4">
+                  <h2 className="text-2xl font-semibold text-slate-900">Stats</h2>
+                  <p className="text-sm text-slate-500">Business analytics za posledních 30 dní.</p>
+                </div>
+
+                <div className="grid gap-4">
+                  <div className="space-y-3 rounded-4xl bg-slate-50 p-5">
+                    <div className="text-sm font-semibold text-slate-900">Warehouse snapshot</div>
+                    <div className="mt-1 text-lg font-semibold text-slate-900">
+                      {warehouseStats ? `${warehouseStats.totalInventoryCapacity} total pieces` : statsLoading ? "Loading stats..." : "No stats available"}
+                    </div>
+                    <div className="grid gap-2 pt-2 text-sm text-slate-600 sm:grid-cols-2">
+                      <div>Total games: {warehouseStats?.totalGamesCount ?? "-"}</div>
+                      <div>Rented now: {warehouseStats?.currentlyRentedCount ?? "-"}</div>
+                      <div>Rental utilization: {warehouseStats?.rentedPercentage ?? "-"} %</div>
+                      <div>Out of stock: {warehouseStats?.outOfStockCount ?? "-"}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="rounded-3xl bg-white p-4 shadow-sm">
+                      <div className="text-sm font-semibold text-slate-900">30-day analytics</div>
+                      <div className="mt-3 text-sm text-slate-600">Revenue: {periodicReport?.totalRevenue ?? (statsLoading ? "Loading..." : "Unavailable")}</div>
+                      <div className="mt-3 text-sm text-slate-600">Top category: {periodicReport?.popularCategories[0]?.name ?? "-"}</div>
+                      <div className="mt-3 text-sm text-slate-600">Most rented: {periodicReport?.periodBestsellers[0]?.name ?? "-"}</div>
+                    </div>
+
+                    <div className="rounded-3xl bg-white p-4 shadow-sm">
+                      <div className="text-sm font-semibold text-slate-900">Unrented games</div>
+                      <div className="mt-3 text-sm text-slate-600">{periodicReport?.unrentedGames.length ?? 0} games have no rentals in the last 30 days.</div>
+                      {periodicReport?.unrentedGames.slice(0, 3).map((game) => (
+                        <div key={game.id} className="mt-3 text-sm text-slate-700">- {game.name}</div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
 
             {orderDetails ? (
               <div className="fixed inset-0 z-50 flex items-center justify-center">
