@@ -1,6 +1,7 @@
 package cz.mendelu.boardow_backend;
 
 import io.restassured.RestAssured;
+import io.restassured.filter.log.ResponseLoggingFilter;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ public abstract class BaseIntegrationTest {
 
     protected String login(String username, String password) {
         return given()
+                .noFilters()
                 .contentType(ContentType.URLENC)
                 .formParam("username", username)
                 .formParam("password", password)
@@ -53,6 +55,8 @@ public abstract class BaseIntegrationTest {
     public void setup() {
         RestAssured.baseURI = "http://localhost";
         RestAssured.port = port;
+        RestAssured.filters(new ResponseLoggingFilter());
+        RestAssured.enableLoggingOfRequestAndResponseIfValidationFails();
     }
 
     private RequestSpecification givenWithAuthHeader(String accessToken) {

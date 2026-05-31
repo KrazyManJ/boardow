@@ -1,7 +1,6 @@
 package cz.mendelu.boardow_backend.domain.user;
 
-import cz.mendelu.boardow_backend.domain.user.dto.AddressInfo;
-import cz.mendelu.boardow_backend.domain.user.dto.ProfileUpdateRequest;
+import cz.mendelu.boardow_backend.domain.user.dto.UserAccountRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,16 +28,21 @@ public class UserAccountService {
     }
 
     @Transactional
-    public UserInfo updateProfile(JwtUser jwtUser, ProfileUpdateRequest profileUpdateRequest) {
+    public UserInfo updateProfile(JwtUser jwtUser, UserAccountRequest userAccountRequest) {
         String username = jwtUser.getUsername();
         UserAccount user = userAccountRepository.findByUsername(username).orElseGet(jwtUser::toNewUserAccount);
 
-        profileUpdateRequest.updateAccountFromThis(user, addressInfo ->
-            addressRepository.getAddressByCityAndStreetAndZipCodeAndStreetNumber(
+        userAccountRequest.updateAccountFromThis(user, addressInfo -> {
+            Optional<Address> databaseAddress = addressRepository.getAddressByCityAndStreetAndZipCodeAndStreetNumber(
                     addressInfo.getCity(), addressInfo.getStreet(), addressInfo.getZipCode(), addressInfo.getStreetNumber()
-            )
-        );
-
+            );
+            if (!databaseAddress.isPresent()) {
+                Address newAddress = addressInfo.toAddress();
+                addressRepository.save(newAddress);
+                return newAddress;
+            }
+            return databaseAddress.get();
+        });
         userAccountRepository.save(user);
         CacheUtils.evictAfterCommit(cacheManager, "users", username);
         CacheUtils.evictAfterCommit(cacheManager, "userProfiles", username);
