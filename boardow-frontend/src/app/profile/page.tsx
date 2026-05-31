@@ -6,6 +6,7 @@ import {
   createEmptyUserProfileFormState,
   formStateToProfileUpdateRequest,
   userInfoToFormState,
+  type UserInfo,
   type UserProfileFormState,
 } from "@/lib/user-profile";
 
@@ -19,19 +20,7 @@ type AuthSession = {
   };
 };
 
-type UserProfileResponse = {
-  username?: string;
-  email?: string;
-  firstName?: string;
-  lastName?: string;
-  phoneNumber?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    zipCode?: number | null;
-    streetNumber?: number | null;
-  };
-};
+type UserProfileResponse = UserInfo;
 
 export default function ProfilePage() {
   const { data: session, status } = useSession();
@@ -162,7 +151,8 @@ export default function ProfilePage() {
             </label>
             <label className="sm:col-span-2">
               <div className="text-sm text-slate-700">Email Address</div>
-              <input className="mt-1 w-full rounded-3xl border border-slate-200 px-4 py-3" value={profile.email} onChange={(e) => setProfile((current) => ({ ...current, email: e.target.value }))} />
+              <input className="mt-1 w-full rounded-3xl border border-slate-200 bg-slate-50 px-4 py-3" value={profile.email} readOnly />
+              <div className="mt-1 text-xs text-slate-500">Managed by your sign-in account.</div>
             </label>
             <label className="sm:col-span-2">
               <div className="text-sm text-slate-700">Phone Number</div>

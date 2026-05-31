@@ -116,8 +116,8 @@ export default function AdminPage() {
     try {
       const authHeaders = getAuthHeaders();
       const [warehouseRes, reportRes] = await Promise.all([
-        fetch(`${BACKEND_URL}/api/stats/warehouse`, { headers: { ...authHeaders }, credentials: "include" }),
-        fetch(`${BACKEND_URL}/api/stats/periodic-report?from=${encodeURIComponent(formatDateTimeParam(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)))}&to=${encodeURIComponent(formatDateTimeParam(new Date()))}`, { headers: { ...authHeaders }, credentials: "include" }),
+        fetch(`${BACKEND_URL}/stats/warehouse`, { headers: { ...authHeaders }, credentials: "include" }),
+        fetch(`${BACKEND_URL}/stats/periodic-report?from=${encodeURIComponent(formatDateTimeParam(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)))}&to=${encodeURIComponent(formatDateTimeParam(new Date()))}`, { headers: { ...authHeaders }, credentials: "include" }),
       ]);
 
       if (!warehouseRes.ok) throw new Error(`Failed to load warehouse stats (${warehouseRes.status})`);

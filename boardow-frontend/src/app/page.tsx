@@ -220,7 +220,7 @@ export default function Home() {
       setTrendingError(null);
 
       try {
-        const response = await fetch(`${BACKEND_URL}/api/stats/bestsellers`, { signal: controller.signal });
+        const response = await fetch(`${BACKEND_URL}/stats/bestsellers`, { signal: controller.signal });
         if (!response.ok) {
           throw new Error(`Could not load trending games (${response.status})`);
         }

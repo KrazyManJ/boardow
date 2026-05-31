@@ -5,23 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/providers/CartProvider";
-import { formatUserAddress } from "@/lib/user-profile";
+import { formatUserAddress, type UserInfo } from "@/lib/user-profile";
 
 type AuthSession = {
   accessToken?: string;
   idToken?: string;
 };
 
-type UserAddressResponse = {
-  street?: string;
-  city?: string;
-  zipCode?: number | null;
-  streetNumber?: number | null;
-};
-
-type UserProfileResponse = {
-  address?: UserAddressResponse;
-};
+type UserProfileResponse = UserInfo;
 
 function formatDate(d: Date) {
   return d.toISOString().slice(0, 10);
