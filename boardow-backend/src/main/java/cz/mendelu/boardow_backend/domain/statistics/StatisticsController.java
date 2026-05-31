@@ -19,7 +19,7 @@ import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/api/stats")
+@RequestMapping("/stats")
 @Tag(name = "Statistics", description = "Business intelligence endpoints for analytics")
 public class StatisticsController {
 
