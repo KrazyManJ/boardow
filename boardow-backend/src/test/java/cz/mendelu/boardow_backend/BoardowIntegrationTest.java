@@ -45,19 +45,19 @@ class BoardowIntegrationTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(MockMvcRequestBuilders.get("/public/inventory/categories")
+        mockMvc.perform(MockMvcRequestBuilders.get("/inventory/categories")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
 
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/stats/bestsellers")
+        mockMvc.perform(MockMvcRequestBuilders.get("/stats/bestsellers")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
     }
 
     @Test
     void admin_endpoint_requires_authentication_and_admin_role() throws Exception {
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/stats/warehouse"))
+        mockMvc.perform(MockMvcRequestBuilders.get("/stats/warehouse"))
                 .andExpect(result -> {
                     int code = result.getResponse().getStatus();
                     org.junit.jupiter.api.Assertions.assertTrue(
@@ -71,7 +71,7 @@ class BoardowIntegrationTest {
 
 
 
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/stats/warehouse")
+        mockMvc.perform(MockMvcRequestBuilders.get("/stats/warehouse")
                         .with(SecurityMockMvcRequestPostProcessors.jwt().jwt(jwt -> jwt
                                 .claim("preferred_username", "user1")
                                 .claim("realm_access", Map.of("roles", java.util.List.of("user"))))))
@@ -87,7 +87,7 @@ class BoardowIntegrationTest {
 
         // With admin role the endpoint should be accessible.
         // Depending on your seed data, it might be 200 (data found) or 404 (no endpoint data).
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/stats/warehouse")
+        mockMvc.perform(MockMvcRequestBuilders.get("/stats/warehouse")
                         .with(SecurityMockMvcRequestPostProcessors.jwt().jwt(jwt -> jwt
                                 .claim("preferred_username", "admin1")
                                 .claim("realm_access", Map.of("roles", java.util.List.of("admin"))))))
