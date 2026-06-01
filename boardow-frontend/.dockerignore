@@ -1,0 +1,25 @@
+# Dependencies
+node_modules
+/npm-debug.log*
+
+# Next.js build outputs
+.next
+out
+build
+
+# IDEs and OS files
+.idea
+.vscode
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+
+# Version control
+.git
+.gitignore
+
+# Local env files (security benefit)
+.env*.local
