@@ -1,27 +1,38 @@
 package cz.mendelu.boardow_backend.domain.user.dto;
 
 import cz.mendelu.boardow_backend.domain.user.Address;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.jspecify.annotations.NonNull;
 
 @Data
 @AllArgsConstructor
-@NoArgsConstructor
+@Builder
 public class AddressInfo {
+    @NotBlank
+    @Size(min = 1, max = 255)
     private String street;
+    @NotBlank
+    @Size(min = 1, max = 255)
     private String city;
-    private Integer zipCode;
+    @NotBlank
+    @Pattern(regexp = "^\\d{5}\\s\\(\\d{3}\\s\\d{2}\\)$")
+    private String zipCode;
     private Integer streetNumber;
 
     static public @NonNull AddressInfo from(Address address) {
-        AddressInfo addressInfo = new AddressInfo();
-        addressInfo.setStreet(address.getStreet());
-        addressInfo.setCity(address.getCity());
-        addressInfo.setZipCode(address.getZipCode());
-        addressInfo.setStreetNumber(address.getStreetNumber());
-        return addressInfo;
+        return AddressInfo.builder()
+                .street(address.getStreet())
+                .city(address.getCity())
+                .zipCode(address.getZipCode())
+                .streetNumber(address.getStreetNumber())
+                .build();
     }
 
     public Address toAddress() {

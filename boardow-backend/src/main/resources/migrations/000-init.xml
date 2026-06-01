@@ -133,7 +133,7 @@
             </column>
             <column name="city" type="varchar(255)"/>
             <column name="street" type="varchar(255)"/>
-            <column name="zip_code" type="int"/>
+            <column name="zip_code" type="varchar(255)"/>
             <column name="street_number" type="int"/>
         </createTable>
     </changeSet>
@@ -143,7 +143,7 @@
             <column name="user_id" type="bigint" autoIncrement="true">
                 <constraints primaryKey="true" nullable="false" />
             </column>
-            <column name="keycloak_id" type="bigint"/>
+            <column name="keycloak_id" type="varchar(255)"/>
             <column name="username" type="varchar(255)">
                 <constraints unique="true"/>
             </column>

@@ -1,7 +1,8 @@
 package cz.mendelu.boardow_backend.domain.user;
 
-import cz.mendelu.boardow_backend.domain.user.dto.ProfileUpdateRequest;
+import cz.mendelu.boardow_backend.domain.user.dto.UserAccountRequest;
 import cz.mendelu.boardow_backend.domain.user.dto.UserInfo;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,7 +32,7 @@ public class UserAccountController {
     }
 
     @PutMapping("/me")
-    public UserInfo updateProfile(@AuthenticationPrincipal Jwt jwt, @RequestBody ProfileUpdateRequest body) {
+    public UserInfo updateProfile(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UserAccountRequest body) {
         return userAccountService.updateProfile(JwtUser.from(jwt), body);
     }
 }

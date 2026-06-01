@@ -1,6 +1,7 @@
 package cz.mendelu.boardow_backend;
 
 import io.restassured.RestAssured;
+import io.restassured.filter.log.ResponseLoggingFilter;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +31,7 @@ public abstract class BaseIntegrationTest {
     @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}/protocol/openid-connect/token")
     private String tokenUri;
 
-    @Value("${keycloak.keycloak-client-secret}") 
+    @Value("${keycloak.keycloak-client-secret}")
     private String clientSecret;
 
     private void assertClientSecretPresent() {
@@ -47,9 +48,8 @@ public abstract class BaseIntegrationTest {
     }
 
     protected String login(String username, String password) {
-        // Keycloak direct access grants expect username/password with the resource owner password grant.
-        // Some configurations also require explicit "client_id" for this flow.
         var response = given()
+                .noFilters()
                 .contentType(ContentType.URLENC)
                 .formParam("username", username)
                 .formParam("password", password)
@@ -69,11 +69,12 @@ public abstract class BaseIntegrationTest {
         return response.then().extract().path("access_token");
     }
 
-
     @BeforeEach
     public void setup() {
         RestAssured.baseURI = "http://localhost";
         RestAssured.port = port;
+        RestAssured.filters(new ResponseLoggingFilter());
+        RestAssured.enableLoggingOfRequestAndResponseIfValidationFails();
     }
 
     private RequestSpecification givenWithAuthHeader(String accessToken) {
@@ -81,15 +82,12 @@ public abstract class BaseIntegrationTest {
     }
 
     public RequestSpecification givenUser() {
-        return givenWithAuthHeader(login("testuser", "test"));
+        return givenWithAuthHeader(login("user", "test"));
     }
 
     public RequestSpecification givenAdmin() {
-        return givenWithAuthHeader(login("testadmin", "test"));
+        return givenWithAuthHeader(login("admin", "admin"));
     }
-
-
-
 
     public RequestSpecification given() {
         return RestAssured.given();

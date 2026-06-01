@@ -40,9 +40,13 @@ public class OrderEntityService {
     private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
 
     public CreateOrderResponse createOrder(CreateOrderRequest request, String username) {
-        log.info("Creating order for user {} with {} items, returnDate={}", username, request.getItems() == null ? 0 : request.getItems().size(), request.getReturnDate());
         try {
             UserAccount user = findUserByUsername(username);
+
+            if (user == null) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Personal details not filled to order");
+            }
+
             Status createdStatus = getStatusByName("created");
 
             OrderEntity order = buildAndSaveOrder(request, user, createdStatus);
@@ -95,7 +99,6 @@ public class OrderEntityService {
     }
 
     private void processOrderItem(OrderEntity order, Long boardGameId, Integer qty) {
-        // lock inventory row to avoid race conditions with concurrent order creation
         InventoryRecord inv = inventoryRecordRepository.findByBoardGameIdForUpdate(boardGameId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "No inventory for board game " + boardGameId));

@@ -1,8 +1,10 @@
 package cz.mendelu.boardow_backend.domain.user.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import cz.mendelu.boardow_backend.domain.user.JwtUser;
 import cz.mendelu.boardow_backend.domain.user.UserAccount;
-import jakarta.annotation.Nullable;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NonNull;
@@ -11,19 +13,22 @@ import lombok.NonNull;
 @Data
 @Builder
 public class UserInfo {
-    private String username;
-    private String email;
-    private Boolean isAdmin;
-    @Nullable
+    @NotNull private String username;
+    @NotNull private String email;
+    @NotNull private Boolean isAdmin;
+
+    @Schema(nullable = true)
     private String firstName;
-    @Nullable
+    @Schema(nullable = true)
     private String lastName;
-    @Nullable
+    @Schema(nullable = true)
     private String phoneNumber;
-    @Nullable
+    @Schema(nullable = true)
     private AddressInfo address;
 
-    public boolean personalDataFilled() {
+    @JsonProperty
+    @NotNull
+    boolean personalDataFilled() {
         return firstName != null && lastName != null && phoneNumber != null && address != null;
     }
 

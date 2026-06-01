@@ -6,6 +6,6 @@ import java.util.Optional;
 
 
 public interface AddressRepository extends ListCrudRepository<Address, Long> {
-    Optional<Address> getAddressByCityAndStreetAndZipCodeAndStreetNumber(String city, String street, Integer zipCode, Integer streetNumber);
+    Optional<Address> getAddressByCityAndStreetAndZipCodeAndStreetNumber(String city, String street, String zipCode, Integer streetNumber);
 }
 
