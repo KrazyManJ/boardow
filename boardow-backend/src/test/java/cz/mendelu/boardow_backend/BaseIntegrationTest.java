@@ -19,7 +19,6 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Sql(value = "/test-data/cleanup.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = "/test-data/init.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
-
 public abstract class BaseIntegrationTest {
 
     @LocalServerPort
@@ -31,42 +30,25 @@ public abstract class BaseIntegrationTest {
     @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}/protocol/openid-connect/token")
     private String tokenUri;
 
-    @Value("${keycloak.keycloak-client-secret}")
-    private String clientSecret;
-
-    private void assertClientSecretPresent() {
-        if (clientSecret == null || clientSecret.isBlank()) {
-            throw new IllegalStateException("KEYCLOAK_CLIENT_SECRET is empty. Set it as environment variable when running integration tests.");
-        }
-    }
-
     @BeforeEach
     public void setupRestAssured() {
-        assertClientSecretPresent();
-        RestAssured.baseURI = "http://localhost";
         RestAssured.port = port;
     }
 
     protected String login(String username, String password) {
-        var response = given()
+        return given()
                 .noFilters()
                 .contentType(ContentType.URLENC)
                 .formParam("username", username)
                 .formParam("password", password)
                 .formParam("grant_type", "password")
                 .formParam("client_id", clientId)
-                .formParam("client_secret", clientSecret)
                 .when()
-                .post(tokenUri);
-
-        if (response.statusCode() != 200) {
-            String body = response.asString();
-            throw new IllegalStateException(
-                    "Keycloak token request failed. HTTP=" + response.statusCode() + ", body=" + body + ", clientId=" + clientId + ", username=" + username
-            );
-        }
-
-        return response.then().extract().path("access_token");
+                .post(tokenUri)
+                .then()
+                .statusCode(200)
+                .extract()
+                .path("access_token");
     }
 
     @BeforeEach
@@ -82,7 +64,7 @@ public abstract class BaseIntegrationTest {
     }
 
     public RequestSpecification givenUser() {
-        return givenWithAuthHeader(login("user", "test"));
+        return givenWithAuthHeader(login("user", "user"));
     }
 
     public RequestSpecification givenAdmin() {
