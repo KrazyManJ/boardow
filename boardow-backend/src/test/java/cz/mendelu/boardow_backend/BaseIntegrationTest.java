@@ -64,7 +64,7 @@ public abstract class BaseIntegrationTest {
     }
 
     public RequestSpecification givenUser() {
-        return givenWithAuthHeader(login("user", "password"));
+        return givenWithAuthHeader(login("user", "user"));
     }
 
     public RequestSpecification givenAdmin() {
