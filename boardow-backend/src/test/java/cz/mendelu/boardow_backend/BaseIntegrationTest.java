@@ -18,6 +18,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Sql(value = "/test-data/cleanup.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
 @Sql(value = "/test-data/init.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_METHOD)
+
 public abstract class BaseIntegrationTest {
 
     @LocalServerPort
@@ -29,25 +30,45 @@ public abstract class BaseIntegrationTest {
     @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}/protocol/openid-connect/token")
     private String tokenUri;
 
+    @Value("${keycloak.keycloak-client-secret}") 
+    private String clientSecret;
+
+    private void assertClientSecretPresent() {
+        if (clientSecret == null || clientSecret.isBlank()) {
+            throw new IllegalStateException("KEYCLOAK_CLIENT_SECRET is empty. Set it as environment variable when running integration tests.");
+        }
+    }
+
     @BeforeEach
     public void setupRestAssured() {
+        assertClientSecretPresent();
+        RestAssured.baseURI = "http://localhost";
         RestAssured.port = port;
     }
 
     protected String login(String username, String password) {
-        return given()
+        // Keycloak direct access grants expect username/password with the resource owner password grant.
+        // Some configurations also require explicit "client_id" for this flow.
+        var response = given()
                 .contentType(ContentType.URLENC)
                 .formParam("username", username)
                 .formParam("password", password)
                 .formParam("grant_type", "password")
                 .formParam("client_id", clientId)
+                .formParam("client_secret", clientSecret)
                 .when()
-                .post(tokenUri)
-                .then()
-                .statusCode(200)
-                .extract()
-                .path("access_token");
+                .post(tokenUri);
+
+        if (response.statusCode() != 200) {
+            String body = response.asString();
+            throw new IllegalStateException(
+                    "Keycloak token request failed. HTTP=" + response.statusCode() + ", body=" + body + ", clientId=" + clientId + ", username=" + username
+            );
+        }
+
+        return response.then().extract().path("access_token");
     }
+
 
     @BeforeEach
     public void setup() {
@@ -60,12 +81,15 @@ public abstract class BaseIntegrationTest {
     }
 
     public RequestSpecification givenUser() {
-        return givenWithAuthHeader(login("user", "password"));
+        return givenWithAuthHeader(login("testuser", "test"));
     }
 
     public RequestSpecification givenAdmin() {
-        return givenWithAuthHeader(login("admin", "admin"));
+        return givenWithAuthHeader(login("testadmin", "test"));
     }
+
+
+
 
     public RequestSpecification given() {
         return RestAssured.given();
