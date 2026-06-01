@@ -1,7 +1,6 @@
 package cz.mendelu.boardow_backend.domain.inventory.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Data;
@@ -15,7 +14,6 @@ public class InventoryRecordRequestDTO {
     @Schema(description = "Quantity of pieces in inventory", example = "10", required = true)
     @NotNull
     @PositiveOrZero
-    @Min(0)
     private Integer quantity;
 
     @Schema(description = "Daily rental price per piece", example = "2.50", required = true)

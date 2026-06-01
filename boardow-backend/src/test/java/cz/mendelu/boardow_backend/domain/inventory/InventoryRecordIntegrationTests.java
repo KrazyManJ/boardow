@@ -141,7 +141,7 @@ public class InventoryRecordIntegrationTests extends BaseIntegrationTest {
     @Test
     void categories_endpoint_public_ok_returns_list() {
         given()
-                .when().get("/public/inventory/categories")
+                .when().get("/inventory/categories")
                 .then().statusCode(200)
                 .body("", instanceOf(List.class));
     }
@@ -463,7 +463,7 @@ public class InventoryRecordIntegrationTests extends BaseIntegrationTest {
     @Test
     void inventory_categories_endpoint_returns_at_least_one_category_from_seed() {
         given()
-                .when().get("/public/inventory/categories")
+                .when().get("/inventory/categories")
                 .then().statusCode(200)
                 .body("size()", greaterThanOrEqualTo(0));
     }
