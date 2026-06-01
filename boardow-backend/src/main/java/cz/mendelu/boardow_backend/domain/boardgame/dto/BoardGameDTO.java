@@ -1,5 +1,6 @@
-package cz.mendelu.boardow_backend.domain.boardgame;
+package cz.mendelu.boardow_backend.domain.boardgame.dto;
 
+import cz.mendelu.boardow_backend.domain.boardgame.BoardGame;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;

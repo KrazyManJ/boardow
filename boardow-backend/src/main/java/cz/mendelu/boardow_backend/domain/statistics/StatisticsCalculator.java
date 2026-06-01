@@ -20,10 +20,6 @@ public final class StatisticsCalculator {
     private StatisticsCalculator() {
     }
 
-    /**
-     * Endpoint 1 logic: Global bestsellers (top 10 of all time).
-     * If there are no bestseller orders, falls back to inventory ranking.
-     */
     public static List<BoardGameStatsDTO> calculateGlobalBestsellers(
             List<BoardGameOrder> orders,
             List<InventoryRecord> inventory
@@ -113,9 +109,6 @@ public final class StatisticsCalculator {
         );
     }
 
-    /**
-     * Endpoint 3 logic: Periodic report for business analytics.
-     */
     public static PeriodicReportDTO calculatePeriodicReport(
             List<BoardGameOrder> periodOrders,
             List<InventoryRecord> allInventory
@@ -163,8 +156,6 @@ public final class StatisticsCalculator {
     }
 
     private static Map<String, Long> calculatePopularCategories(List<BoardGameOrder> orders) {
-        // FE si bere "Top category" jako první prvek pole, takže musí být mapované hodnoty setříděné sestupně.
-        // Map v DTO se v JS převede na pole podle pořadí iterace, proto vracíme LinkedHashMap.
         Map<String, Long> counts = orders.stream()
                 .map(BoardGameOrder::getBoardGame)
                 .filter(Objects::nonNull)
@@ -206,12 +197,6 @@ public final class StatisticsCalculator {
     }
 
     private static BigDecimal calculateTotalRevenue(List<BoardGameOrder> orders) {
-        // Revenue počítáme dle paid-ish statusů (v zadání: platba rovnou při objednání), tj.
-        // i když ještě není vyřízený návrat (returnDate může být null).
-        // Konkrétní statusy bereme podle repository dotazu pro rented orders (2,3,4,7), ale
-        // revenue má zahrnout i "paid".
-        // Pokud ve vašem systému "paid" mapuje na id v intervalu, který už používá findRentedOrders,
-        // projde to správně.
         return orders.stream()
                 .filter(order -> order.getOrder() != null)
                 .filter(order -> order.getOrder().getStatus() != null)

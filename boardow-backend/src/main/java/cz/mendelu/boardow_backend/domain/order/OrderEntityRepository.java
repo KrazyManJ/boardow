@@ -15,9 +15,6 @@ public interface OrderEntityRepository extends JpaRepository<OrderEntity, Long> 
 
 	Page<OrderEntity> findByStatus_NameIn(List<String> names, Pageable pageable);
 
-	@Query("SELECT o FROM OrderEntity o WHERE o.returnDate IS NULL")
-	List<OrderEntity> findUnreturnedOrders();
-
 	@Query(value = "SELECT * FROM orders o WHERE CAST(o.order_id AS TEXT) LIKE CONCAT(:prefix, '%')", nativeQuery = true)
 	Page<OrderEntity> findByOrderIdPrefix(String prefix, Pageable pageable);
 

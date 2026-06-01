@@ -4,7 +4,7 @@ const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8080';
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const base = BACKEND.replace(/\/+$/, '');
-  const targets = [`${base}/inventory/categories`, `${base}/public/inventory/categories`];
+  const targets = [`${base}/inventory/categories`];
   try {
     const headers: Record<string, string> = {};
     // forward incoming cookies (useful when backend requires session/auth)

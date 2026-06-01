@@ -1,5 +1,6 @@
 package cz.mendelu.boardow_backend.domain.boardgame;
 
+import cz.mendelu.boardow_backend.domain.boardgame.dto.BoardGameDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -39,14 +40,6 @@ public class BoardGameService {
         return boardGameRepository.count();
     }
 
-    @Cacheable("boardgames")
-    public List<BoardGameDTO> listAll() {
-        return boardGameRepository.findAll()
-                .stream()
-                .map(BoardGameDTO::fromEntity)
-                .toList();
-    }
-
     public List<BoardGameDTO> listPage(int page, int size) {
         Page<BoardGame> boardGamePage = boardGameRepository.findAll(PageRequest.of(page, size));
         return boardGamePage.map(BoardGameDTO::fromEntity).toList();
@@ -57,35 +50,12 @@ public class BoardGameService {
         BoardGame game = boardGameRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "BoardGame not found: " + id));
         BoardGameDTO dto = BoardGameDTO.fromEntity(game);
-        // try to find an inventory record and populate inventory fields
         inventoryRecordRepository.findFirstByBoardGame_Id(id).ifPresent(inv -> {
             dto.setInventoryId(inv.getId());
             dto.setPricePerPiecePerDay(inv.getPricePerPiecePerDay());
             dto.setStock(inv.getQuantity());
         });
         return dto;
-    }
-
-    public BoardGameDTO create(BoardGameCreateDTO dto) {
-        if(dto == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "BoardGame must not be null");
-        }
-        BoardGame game = new BoardGame();
-        game.setDetailsName(dto.getName());
-        game.setDetailsThumbnail(dto.getThumbnail());
-        game.setDetailsDescription(dto.getDescription());
-        game.setDetailsMinPlayers(dto.getMinPlayers());
-        game.setDetailsMaxPlayers(dto.getMaxPlayers());
-        game.setDetailsPlayingTime(dto.getPlayingTime());
-        game.setDetailsYearPublished(dto.getYearPublished());
-
-        log.debug(game.toString());
-
-        BoardGame saved = boardGameRepository.save(game);
-        BoardGameDTO dtoOut = BoardGameDTO.fromEntity(saved);
-        CacheUtils.evictAllAfterCommit(cacheManager, "boardgames");
-        CacheUtils.putAfterCommit(cacheManager, "boardgames", saved.getId(), dtoOut);
-        return dtoOut;
     }
 
     public org.springframework.data.domain.Page<BoardGameDTO> search(String query, int page, int size) {

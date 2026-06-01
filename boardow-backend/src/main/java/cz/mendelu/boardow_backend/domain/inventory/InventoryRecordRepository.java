@@ -18,10 +18,6 @@ public interface InventoryRecordRepository extends ListCrudRepository<InventoryR
 
 	Page<InventoryRecord> findAll(Pageable pageable);
 
-	// Find inventory records where the associated board game's category string contains the provided value (case-insensitive)
-	Page<InventoryRecord> findByBoardGame_AttributesBoardgameCategoryContainingIgnoreCase(String category, Pageable pageable);
-
-	// Return distinct raw category strings from board games that are referenced by inventory records
 	@Query("SELECT DISTINCT bg.attributesBoardgameCategory FROM InventoryRecord ir JOIN ir.boardGame bg WHERE bg.attributesBoardgameCategory IS NOT NULL")
 	List<String> findDistinctCategoriesRaw();
 
