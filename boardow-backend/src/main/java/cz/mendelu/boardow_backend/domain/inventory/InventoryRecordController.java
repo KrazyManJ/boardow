@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -105,7 +106,7 @@ public class InventoryRecordController {
                     @ApiResponse(responseCode = "400", description = "Validation failed", content = @Content)
             }
     )
-    public InventoryRecordDTO createInventory(@RequestBody InventoryRecordRequestDTO dto) {
+    public InventoryRecordDTO createInventory(@Valid @RequestBody InventoryRecordRequestDTO dto) {
         return inventoryRecordService.create(dto);
     }
 
@@ -125,7 +126,7 @@ public class InventoryRecordController {
                     @ApiResponse(responseCode = "400", description = "Validation failed", content = @Content)
             }
     )
-    public InventoryRecordDTO updateInventory(@Parameter(description = "Inventory record identifier", required = true, example = "1") @PathVariable("id") Long id,
+    public InventoryRecordDTO updateInventory(@Valid @Parameter(description = "Inventory record identifier", required = true, example = "1") @PathVariable("id") Long id,
                                               @RequestBody InventoryRecordRequestDTO dto) {
         return inventoryRecordService.update(id, dto);
     }

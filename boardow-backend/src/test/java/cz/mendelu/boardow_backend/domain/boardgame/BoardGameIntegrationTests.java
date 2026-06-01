@@ -87,21 +87,26 @@ public class BoardGameIntegrationTests extends BaseIntegrationTest {
      * Helper: finds an existing board game id using a public endpoint.
      * Uses REST Assured directly only via helpers from BaseIntegrationTest.
      */
+    private static Long cachedGameId = null;
     private long pickAnyExistingGameId() {
+
+        if (cachedGameId != null) {
+            return cachedGameId;
+        }
+
         var resp = given()
                 .when().get("/games?page=0&size=5")
                 .then().statusCode(200)
                 .log().body()
                 .extract();
 
-        // Expected shape: {"content":[...],"totalElements":...}
-        // content[].id is a number.
         Integer id = resp.path("[0].id");
         if (id == null) {
             // In case response is an array (unlikely), fail fast.
             throw new AssertionError("No games found in DB; cannot run /games/{id} tests.");
         }
-        return id.longValue();
+        cachedGameId = id.longValue();
+        return cachedGameId;
     }
 }
 
