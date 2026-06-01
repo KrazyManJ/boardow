@@ -171,6 +171,7 @@ public class InventoryRecordService {
 
         InventoryRecord saved = inventoryRecordRepository.save(inventoryRecord);
         InventoryRecordDTO out = InventoryRecordDTO.fromEntity(saved);
+        out.setAvailableStock(inventoryStockService.computeAvailableStock(saved));
         CacheUtils.evictAllAfterCommit(cacheManager, "inventoryRecords");
         CacheUtils.putAfterCommit(cacheManager, "inventoryRecords", saved.getId(), out);
         return out;
