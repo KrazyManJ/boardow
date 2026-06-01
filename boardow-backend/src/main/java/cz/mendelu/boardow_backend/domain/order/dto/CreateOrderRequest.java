@@ -7,5 +7,5 @@ import lombok.Data;
 public class CreateOrderRequest {
     private String returnDate; 
     private List<OrderItemDto> items;
-    private String username; // optional for debug when no auth token provided
+    private String username;
 }
