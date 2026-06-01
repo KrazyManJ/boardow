@@ -7,8 +7,10 @@ import cz.mendelu.boardow_backend.domain.order.BoardGameOrderId;
 import cz.mendelu.boardow_backend.domain.order.OrderEntity;
 import cz.mendelu.boardow_backend.domain.statistics.StatisticsCalculator;
 import cz.mendelu.boardow_backend.domain.statistics.dto.BoardGameStatsDTO;
+import cz.mendelu.boardow_backend.domain.statistics.dto.CategoryStatsDTO;
 import cz.mendelu.boardow_backend.domain.statistics.dto.PeriodicReportDTO;
 import cz.mendelu.boardow_backend.domain.statistics.dto.WarehouseStatsDTO;
+
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+
 
 class StatisticsUnitTests {
 
@@ -199,8 +202,12 @@ class StatisticsUnitTests {
         assertEquals(0, dto.unrentedGames().get(0).rentalCount());
 
         // category splitting: "Horror,  Strategy " => should trim into "Horror" + "Strategy"
-        assertEquals(2L, dto.popularCategories().get("Horror"));
-        assertEquals(2L, dto.popularCategories().get("Strategy"));
+        Map<String, Long> categoryCounts = dto.popularCategories().stream()
+                .collect(java.util.stream.Collectors.toMap(CategoryStatsDTO::name, CategoryStatsDTO::count));
+
+        assertEquals(2L, categoryCounts.get("Horror"));
+        assertEquals(2L, categoryCounts.get("Strategy"));
+
 
         assertEquals(2, dto.periodBestsellers().size());
 
@@ -263,8 +270,12 @@ class StatisticsUnitTests {
         assertEquals(3L, dto.unrentedGames().get(0).id());
         assertEquals(0, dto.unrentedGames().get(0).rentalCount());
 
-        assertEquals(2L, dto.popularCategories().get("Horror"));
-        assertEquals(1L, dto.popularCategories().get("Strategy"));
+        Map<String, Long> categoryCounts = dto.popularCategories().stream()
+                .collect(java.util.stream.Collectors.toMap(CategoryStatsDTO::name, CategoryStatsDTO::count));
+
+        assertEquals(2L, categoryCounts.get("Horror"));
+        assertEquals(1L, categoryCounts.get("Strategy"));
+
 
         assertEquals(2, dto.periodBestsellers().size());
         BoardGameStatsDTO bestG1 = dto.periodBestsellers().stream().filter(x -> x.id() == 1L).findFirst().orElseThrow();

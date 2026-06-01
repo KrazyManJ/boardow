@@ -12,7 +12,10 @@ import java.math.RoundingMode;
 import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.util.*;
+
 import java.util.stream.Collectors;
+import cz.mendelu.boardow_backend.domain.statistics.dto.CategoryStatsDTO;
+
 import java.util.stream.Stream;
 
 public final class StatisticsCalculator {
@@ -116,10 +119,10 @@ public final class StatisticsCalculator {
         List<BoardGameOrder> orders = periodOrders == null ? List.of() : periodOrders;
         List<InventoryRecord> inventory = allInventory == null ? List.of() : allInventory;
 
-        Set<Long> rentedGameIds = calculateRentedGameIds(orders);
+        Map<Long, Integer> rentalCountsByGameId = calculateRentalCountsByGameId(orders);
 
-        List<BoardGameStatsDTO> unrentedGames = calculateUnrentedGames(inventory, rentedGameIds);
-        Map<String, Long> popularCategories = calculatePopularCategories(orders);
+        List<BoardGameStatsDTO> unrentedGames = calculateUnrentedGames(inventory, rentalCountsByGameId);
+        List<CategoryStatsDTO> popularCategories = calculatePopularCategories(orders);
 
         List<BoardGameStatsDTO> periodBestsellers = calculatePeriodicBestsellers(orders);
         BigDecimal totalRevenue = calculateTotalRevenue(orders);
@@ -130,32 +133,41 @@ public final class StatisticsCalculator {
                 periodBestsellers,
                 totalRevenue
         );
+
     }
 
-    private static Set<Long> calculateRentedGameIds(List<BoardGameOrder> orders) {
+    private static Map<Long, Integer> calculateRentalCountsByGameId(List<BoardGameOrder> orders) {
+        if (orders == null) {
+            return Map.of();
+        }
+
         return orders.stream()
-                .map(BoardGameOrder::getBoardGame)
-                .filter(Objects::nonNull)
-                .map(BoardGame::getId)
-                .collect(Collectors.toSet());
+                .filter(order -> order.getBoardGame() != null)
+                .collect(Collectors.groupingBy(
+                        order -> order.getBoardGame().getId(),
+                        Collectors.summingInt(order -> order.getQuantity() == null ? 0 : order.getQuantity())
+                ));
     }
 
     private static List<BoardGameStatsDTO> calculateUnrentedGames(
             List<InventoryRecord> inventory,
-            Set<Long> rentedGameIds
+            Map<Long, Integer> rentalCountsByGameId
     ) {
-        return inventory.stream()
-                .filter(unrentedGame -> unrentedGame.getBoardGame() != null)
-                .filter(unrentedGame -> !rentedGameIds.contains(unrentedGame.getBoardGame().getId()))
-                .map(unrentedGame -> new BoardGameStatsDTO(
-                        unrentedGame.getBoardGame().getId(),
-                        unrentedGame.getBoardGame().getDetailsName(),
+        Map<Long, Integer> safeCounts = rentalCountsByGameId == null ? Map.of() : rentalCountsByGameId;
+
+        return (inventory == null ? List.<InventoryRecord>of() : inventory).stream()
+                .filter(inv -> inv.getBoardGame() != null)
+                .filter(inv -> safeCounts.getOrDefault(inv.getBoardGame().getId(), 0) == 0)
+                .map(inv -> new BoardGameStatsDTO(
+                        inv.getBoardGame().getId(),
+                        inv.getBoardGame().getDetailsName(),
                         0
                 ))
                 .toList();
     }
 
-    private static Map<String, Long> calculatePopularCategories(List<BoardGameOrder> orders) {
+
+    private static List<CategoryStatsDTO> calculatePopularCategories(List<BoardGameOrder> orders) {
         Map<String, Long> counts = orders.stream()
                 .map(BoardGameOrder::getBoardGame)
                 .filter(Objects::nonNull)
@@ -171,13 +183,10 @@ public final class StatisticsCalculator {
 
         return counts.entrySet().stream()
                 .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        Map.Entry::getValue,
-                        (a, b) -> a,
-                        LinkedHashMap::new
-                ));
+                .map(e -> new CategoryStatsDTO(e.getKey(), e.getValue()))
+                .toList();
     }
+
 
     private static List<BoardGameStatsDTO> calculatePeriodicBestsellers(List<BoardGameOrder> orders) {
         return orders.stream()
@@ -209,10 +218,10 @@ public final class StatisticsCalculator {
                         return false;
                     }
                 })
-                .filter(order -> order.getOrder().getReturnDate() != null)
                 .map(order -> {
                     LocalDate fromDate = order.getOrder().getDate().toLocalDate();
                     LocalDate toDate = order.getOrder().getReturnDate().toLocalDate();
+
 
                     long rentalDays = ChronoUnit.DAYS.between(fromDate, toDate) + 1;
                     if (rentalDays <= 0) rentalDays = 1;

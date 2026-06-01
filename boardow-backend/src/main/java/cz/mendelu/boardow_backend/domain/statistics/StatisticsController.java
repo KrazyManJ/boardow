@@ -54,21 +54,29 @@ public class StatisticsController {
     @ApiResponse(responseCode = "200", description = "Successfully retrieved periodic report")
     @ApiResponse(responseCode = "400", description = "Invalid date format")
     public PeriodicReportDTO getPeriodicReport(
-            @Parameter(description = "Report start date (ISO-8601 format, e.g., 2026-01-01)", required = true, example = "2026-01-01T00:00:00")
+            @Parameter(description = "Report start date (ISO-8601 format, e.g., 2026-01-01 or 2026-01-01T00:00:00)", required = true, example = "2026-01-01T00:00:00")
             @RequestParam String from,
-            @Parameter(description = "Report end date (ISO-8601 format, e.g., 2026-05-31)", required = true, example = "2026-05-31T23:59:59")
+            @Parameter(description = "Report end date (ISO-8601 format, e.g., 2026-05-31 or 2026-05-31T23:59:59)", required = true, example = "2026-05-31T23:59:59")
             @RequestParam String to
+
     ) {
         LocalDateTime fromDateTime = parseDateTime(from);
         LocalDateTime toDateTime = parseDateTime(to);
+        System.out.println(fromDateTime + " - " + toDateTime);
         return statisticsService.getPeriodicReport(fromDateTime, toDateTime);
     }
 
     private LocalDateTime parseDateTime(String dateString) {
         try {
+            // Accept both "yyyy-MM-dd" and full ISO "yyyy-MM-ddTHH:mm:ss"
+            if (dateString != null && dateString.length() == 10) {
+                // yyyy-MM-dd -> yyyy-MM-ddT00:00:00
+                return LocalDateTime.parse(dateString + "T00:00:00", ISO_FORMATTER);
+            }
             return LocalDateTime.parse(dateString, ISO_FORMATTER);
         } catch (Exception e) {
-            throw new IllegalArgumentException("Invalid date format. Use ISO-8601: 2026-01-01T00:00:00");
+            throw new IllegalArgumentException("Invalid date format. Use ISO-8601: 2026-01-01 or 2026-01-01T00:00:00");
         }
     }
+
 }
