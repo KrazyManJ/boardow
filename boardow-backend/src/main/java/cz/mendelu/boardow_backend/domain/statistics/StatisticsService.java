@@ -36,7 +36,8 @@ public class StatisticsService {
     }
 
     public PeriodicReportDTO getPeriodicReport(LocalDateTime from, LocalDateTime to) {
-        List<BoardGameOrder> periodOrders = boardGameOrderRepository.findByOrder_DateBetween(from, to);
+        LocalDateTime endOfDay = to.with(java.time.LocalTime.MAX);
+        List<BoardGameOrder> periodOrders = boardGameOrderRepository.findByOrder_DateBetween(from, endOfDay);
         List<InventoryRecord> allInventory = inventoryRecordRepository.findAll();
 
         return StatisticsCalculator.calculatePeriodicReport(periodOrders, allInventory);

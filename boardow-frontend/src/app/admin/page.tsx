@@ -5,7 +5,7 @@ import { signIn, useSession } from "next-auth/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdminState } from "@/hooks/useAdminState";
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "/api/proxy";
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8080";
 
 type BoardGameOption = { id: number; name: string };
 type InventoryRecord = { id: number; quantity: number; pricePerPiecePerDay: string; boardGameId: number; boardGameName: string };
@@ -110,15 +110,48 @@ export default function AdminPage() {
 
   const formatDateTimeParam = (date: Date) => date.toISOString().split(".")[0];
 
+  const [reportDays, setReportDays] = useState<number>(30);
+  const [customFrom, setCustomFrom] = useState<string>(""); // yyyy-mm-dd
+  const [customTo, setCustomTo] = useState<string>(""); // yyyy-mm-dd
+
+  const selectedRangeLabel = useMemo(() => {
+    if (reportDays !== 0) return `in the last ${reportDays} days`;
+    if (customFrom && customTo) return `from ${customFrom} to ${customTo}`;
+    return `custom range`;
+  }, [reportDays, customFrom, customTo]);
+
+  const buildPeriodicReportQuery = useCallback(() => {
+    const now = new Date();
+
+    if (reportDays !== 0) {
+      const from = new Date(now.getTime() - reportDays * 24 * 60 * 60 * 1000);
+      return `from=${encodeURIComponent(formatDateTimeParam(from))}&to=${encodeURIComponent(formatDateTimeParam(now))}`;
+    }
+
+    // custom
+    const fromDate = customFrom ? new Date(`${customFrom}T00:00:00`) : null;
+    const toDate = customTo ? new Date(`${customTo}T23:59:59`) : null;
+
+    if (!fromDate || !toDate || isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+      // fallback to last 30 days
+      const fallbackFrom = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+      return `from=${encodeURIComponent(formatDateTimeParam(fallbackFrom))}&to=${encodeURIComponent(formatDateTimeParam(now))}`;
+    }
+
+    return `from=${encodeURIComponent(formatDateTimeParam(fromDate))}&to=${encodeURIComponent(formatDateTimeParam(toDate))}`;
+  }, [customFrom, customTo, reportDays]);
+
   const loadStats = useCallback(async () => {
     setStatsLoading(true);
     setError(null);
     try {
       const authHeaders = getAuthHeaders();
+      const query = buildPeriodicReportQuery();
       const [warehouseRes, reportRes] = await Promise.all([
         fetch(`${BACKEND_URL}/stats/warehouse`, { headers: { ...authHeaders }, credentials: "include" }),
-        fetch(`${BACKEND_URL}/stats/periodic-report?from=${encodeURIComponent(formatDateTimeParam(new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)))}&to=${encodeURIComponent(formatDateTimeParam(new Date()))}`, { headers: { ...authHeaders }, credentials: "include" }),
+        fetch(`${BACKEND_URL}/stats/periodic-report?${query}`, { headers: { ...authHeaders }, credentials: "include" }),
       ]);
+
 
       if (!warehouseRes.ok) throw new Error(`Failed to load warehouse stats (${warehouseRes.status})`);
       if (!reportRes.ok) throw new Error(`Failed to load periodic report (${reportRes.status})`);
@@ -229,7 +262,7 @@ export default function AdminPage() {
       setIsSearching(true);
       try {
         const authHeaders = getAuthHeaders();
-        const response = await fetch(`${BACKEND_URL}/games/search?query=${encodeURIComponent(searchQuery)}`, { method: "POST", signal: controller.signal, headers: { ...authHeaders } });
+        const response = await fetch(`${BACKEND_URL}/games/search?query=${encodeURIComponent(searchQuery)}`, { signal: controller.signal, headers: { ...authHeaders } });
         if (!response.ok) throw new Error(`Search failed (${response.status})`);
         const data = await response.json();
         const searchResults = Array.isArray(data) ? (data as GameSearchResult[]) : Array.isArray((data as { content?: unknown }).content) ? ((data as { content: GameSearchResult[] }).content as GameSearchResult[]) : [];
@@ -395,23 +428,8 @@ export default function AdminPage() {
   return (
     <main className="min-h-screen bg-slate-100 text-slate-900">
       <div className="mx-auto max-w-350 px-4 py-6 sm:px-6 lg:px-8">
-        <section className="grid gap-6 lg:grid-cols-[320px_1fr]">
-          <aside className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div>
-              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.24em] text-slate-500">Stats</div>
-              <div className="space-y-3 rounded-3xl bg-slate-50 p-4">
-                <div className="text-sm font-semibold text-slate-900">Warehouse snapshot</div>
-                <div className="grid gap-2 text-sm text-slate-600">
-                  <div>Total games: {warehouseStats?.totalGamesCount ?? "-"}</div>
-                  <div>Rented now: {warehouseStats?.currentlyRentedCount ?? "-"}</div>
-                  <div>Rental utilization: {warehouseStats?.rentedPercentage ?? "-"}</div>
-                  <div>Out of stock: {warehouseStats?.outOfStockCount ?? "-"}</div>
-                </div>
-              </div>
-            </div>
-          </aside>
-
-          <div className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="grid gap-6">
+          <div className="space-y-6 rounded-4xl border border-slate-200 bg-white p-6 shadow-sm flex-1">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <button onClick={() => setActiveTab("orders")} className={`rounded-2xl px-4 py-2 text-sm font-semibold ${activeTab === "orders" ? "bg-slate-900 text-white" : "bg-transparent text-slate-700"}`}>Orders</button>
@@ -559,16 +577,73 @@ export default function AdminPage() {
 
                 <div className="mb-4">
                   <h2 className="text-2xl font-semibold text-slate-900">Stats</h2>
-                  <p className="text-sm text-slate-500">Business analytics za posledních 30 dní.</p>
+                  <p className="text-sm text-slate-500">Business analytics {selectedRangeLabel}.</p>
                 </div>
 
+                <div className="mb-4 rounded-3xl border border-slate-200 bg-white p-4">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="block">
+                      <div className="text-sm font-medium text-slate-700">Time period</div>
+                      <select
+                        value={String(reportDays)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === "custom") {
+                            setReportDays(0);
+                          } else {
+                            setReportDays(Number(v));
+                          }
+                        }}
+                        className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none"
+                      >
+                        <option value="30">Last 30 days</option>
+                        <option value="60">Last 60 days</option>
+                        <option value="90">Last 90 days</option>
+                        <option value="custom">Custom range</option>
+                      </select>
+                    </label>
+
+                    {reportDays === 0 ? (
+                      <>
+                        <label className="block">
+                          <div className="text-sm font-medium text-slate-700">From</div>
+                          <input
+                            type="date"
+                            value={customFrom}
+                            onChange={(e) => setCustomFrom(e.target.value)}
+                            className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none"
+                          />
+                        </label>
+                        <label className="block">
+                          <div className="text-sm font-medium text-slate-700">To</div>
+                          <input
+                            type="date"
+                            value={customTo}
+                            onChange={(e) => setCustomTo(e.target.value)}
+                            className="mt-2 rounded-2xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none"
+                          />
+                        </label>
+                      </>
+                    ) : null}
+
+                    <button
+                      disabled={statsLoading}
+                      onClick={() => void loadStats()}
+                      className="mb-1 rounded-2xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {statsLoading ? "Loading..." : "Apply"}
+                    </button>
+                  </div>
+                </div>
+
+
                 <div className="grid gap-4">
-                  <div className="space-y-3 rounded-4xl bg-slate-50 p-5">
+                  <div className="rounded-3xl bg-white p-4 shadow-sm">
                     <div className="text-sm font-semibold text-slate-900">Warehouse snapshot</div>
-                    <div className="mt-1 text-lg font-semibold text-slate-900">
+                    <div className="mt-3 text-sm text-slate-600">
                       {warehouseStats ? `${warehouseStats.totalInventoryCapacity} total pieces` : statsLoading ? "Loading stats..." : "No stats available"}
                     </div>
-                    <div className="grid gap-2 pt-2 text-sm text-slate-600 sm:grid-cols-2">
+                    <div className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
                       <div>Total games: {warehouseStats?.totalGamesCount ?? "-"}</div>
                       <div>Rented now: {warehouseStats?.currentlyRentedCount ?? "-"}</div>
                       <div>Rental utilization: {warehouseStats?.rentedPercentage ?? "-"} %</div>
@@ -576,17 +651,20 @@ export default function AdminPage() {
                     </div>
                   </div>
 
+
                   <div className="grid gap-4 lg:grid-cols-2">
                     <div className="rounded-3xl bg-white p-4 shadow-sm">
-                      <div className="text-sm font-semibold text-slate-900">30-day analytics</div>
+                      <div className="text-sm font-semibold text-slate-900">Analytics</div>
                       <div className="mt-3 text-sm text-slate-600">Revenue: {periodicReport?.totalRevenue ?? (statsLoading ? "Loading..." : "Unavailable")}</div>
                       <div className="mt-3 text-sm text-slate-600">Top category: {periodicReport?.popularCategories[0]?.name ?? "-"}</div>
                       <div className="mt-3 text-sm text-slate-600">Most rented: {periodicReport?.periodBestsellers[0]?.name ?? "-"}</div>
+
                     </div>
 
                     <div className="rounded-3xl bg-white p-4 shadow-sm">
                       <div className="text-sm font-semibold text-slate-900">Unrented games</div>
-                      <div className="mt-3 text-sm text-slate-600">{periodicReport?.unrentedGames.length ?? 0} games have no rentals in the last 30 days.</div>
+                      <div className="mt-3 text-sm text-slate-600">{periodicReport?.unrentedGames.length ?? 0} games have no rentals {selectedRangeLabel}.</div>
+
                       {periodicReport?.unrentedGames.slice(0, 3).map((game) => (
                         <div key={game.id} className="mt-3 text-sm text-slate-700">- {game.name}</div>
                       ))}

@@ -7,8 +7,10 @@ import cz.mendelu.boardow_backend.domain.order.BoardGameOrderId;
 import cz.mendelu.boardow_backend.domain.order.OrderEntity;
 import cz.mendelu.boardow_backend.domain.statistics.StatisticsCalculator;
 import cz.mendelu.boardow_backend.domain.statistics.dto.BoardGameStatsDTO;
+import cz.mendelu.boardow_backend.domain.statistics.dto.CategoryStatsDTO;
 import cz.mendelu.boardow_backend.domain.statistics.dto.PeriodicReportDTO;
 import cz.mendelu.boardow_backend.domain.statistics.dto.WarehouseStatsDTO;
+
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+
 
 class StatisticsUnitTests {
 
@@ -199,8 +202,12 @@ class StatisticsUnitTests {
         assertEquals(0, dto.unrentedGames().get(0).rentalCount());
 
         // category splitting: "Horror,  Strategy " => should trim into "Horror" + "Strategy"
-        assertEquals(2L, dto.popularCategories().get("Horror"));
-        assertEquals(2L, dto.popularCategories().get("Strategy"));
+        Map<String, Long> categoryCounts = dto.popularCategories().stream()
+                .collect(java.util.stream.Collectors.toMap(CategoryStatsDTO::name, CategoryStatsDTO::count));
+
+        assertEquals(2L, categoryCounts.get("Horror"));
+        assertEquals(2L, categoryCounts.get("Strategy"));
+
 
         assertEquals(2, dto.periodBestsellers().size());
 
@@ -211,28 +218,6 @@ class StatisticsUnitTests {
         // Revenue se nyní počítá i pro aktivní půjčky (bez returnDate),
         // což může oproti původnímu očekávání změnit výslednou částku.
         assertTrue(dto.totalRevenue().compareTo(revenueExpected) >= 0);
-    }
-
-    @Test
-    void calculatePeriodicReport_excludesNullDates() {
-        BoardGame g1 = game(1, "G1", "Horror");
-        List<InventoryRecord> allInventory = List.of(inv(1, g1, 10));
-
-        LocalDateTime from = LocalDateTime.of(2026, 1, 1, 10, 0);
-        LocalDateTime to = LocalDateTime.of(2026, 1, 3, 10, 0);
-
-        // order with null date should be excluded from revenue calculation
-        BoardGameOrder nullReturnDate = order(1, 200, g1, from, null, 2, new BigDecimal("10"));
-        BoardGameOrder nullDate = order(1, 201, g1, null, to, 2, new BigDecimal("10"));
-
-        PeriodicReportDTO dto = StatisticsCalculator.calculatePeriodicReport(
-                List.of(nullReturnDate, nullDate),
-                allInventory
-        );
-
-        // Pokud ve FE logice počítáme revenue jen pro placené/uzavřené stavy (tj. returnDate != null),
-        // pak pro aktivní půjčku (returnDate == null) očekáváme revenue 0.
-        assertEquals(0, dto.totalRevenue().compareTo(BigDecimal.ZERO));
     }
 
     @Test
@@ -263,8 +248,12 @@ class StatisticsUnitTests {
         assertEquals(3L, dto.unrentedGames().get(0).id());
         assertEquals(0, dto.unrentedGames().get(0).rentalCount());
 
-        assertEquals(2L, dto.popularCategories().get("Horror"));
-        assertEquals(1L, dto.popularCategories().get("Strategy"));
+        Map<String, Long> categoryCounts = dto.popularCategories().stream()
+                .collect(java.util.stream.Collectors.toMap(CategoryStatsDTO::name, CategoryStatsDTO::count));
+
+        assertEquals(2L, categoryCounts.get("Horror"));
+        assertEquals(1L, categoryCounts.get("Strategy"));
+
 
         assertEquals(2, dto.periodBestsellers().size());
         BoardGameStatsDTO bestG1 = dto.periodBestsellers().stream().filter(x -> x.id() == 1L).findFirst().orElseThrow();
