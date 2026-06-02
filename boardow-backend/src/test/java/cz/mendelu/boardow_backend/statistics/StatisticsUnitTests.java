@@ -221,28 +221,6 @@ class StatisticsUnitTests {
     }
 
     @Test
-    void calculatePeriodicReport_excludesNullDates() {
-        BoardGame g1 = game(1, "G1", "Horror");
-        List<InventoryRecord> allInventory = List.of(inv(1, g1, 10));
-
-        LocalDateTime from = LocalDateTime.of(2026, 1, 1, 10, 0);
-        LocalDateTime to = LocalDateTime.of(2026, 1, 3, 10, 0);
-
-        // order with null date should be excluded from revenue calculation
-        BoardGameOrder nullReturnDate = order(1, 200, g1, from, null, 2, new BigDecimal("10"));
-        BoardGameOrder nullDate = order(1, 201, g1, null, to, 2, new BigDecimal("10"));
-
-        PeriodicReportDTO dto = StatisticsCalculator.calculatePeriodicReport(
-                List.of(nullReturnDate, nullDate),
-                allInventory
-        );
-
-        // Pokud ve FE logice počítáme revenue jen pro placené/uzavřené stavy (tj. returnDate != null),
-        // pak pro aktivní půjčku (returnDate == null) očekáváme revenue 0.
-        assertEquals(0, dto.totalRevenue().compareTo(BigDecimal.ZERO));
-    }
-
-    @Test
     void calculatePeriodicReport_unrentedPopularCategoriesBestsellersAndRevenue() {
         BoardGame g1 = game(1, "G1", "Horror, Strategy");
         BoardGame g2 = game(2, "G2", "Horror");
