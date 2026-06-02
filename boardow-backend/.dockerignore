@@ -1,0 +1,27 @@
+# Gradle artifacts
+.gradle
+/build
+
+# Maven artifacts (pro případ, že by tam zbyly)
+target
+*.jar
+*.war
+
+# IDEs settings
+.idea
+.vscode
+*.iml
+.classpath
+.project
+.settings
+
+# Version control
+.git
+.gitignore
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Documentation
+HELP.md
