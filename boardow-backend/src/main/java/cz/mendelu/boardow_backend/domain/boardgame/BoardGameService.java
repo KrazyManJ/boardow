@@ -58,8 +58,8 @@ public class BoardGameService {
         return dto;
     }
 
-    public org.springframework.data.domain.Page<BoardGameDTO> search(String query, int page, int size) {
-        org.springframework.data.domain.Page<BoardGame> result = boardGameRepository.findByDetailsNameContainingIgnoreCase(query, org.springframework.data.domain.PageRequest.of(page, size));
+    public Page<BoardGameDTO> search(String query, int page, int size) {
+        Page<BoardGame> result = boardGameRepository.findByDetailsNameContainingIgnoreCase(query, PageRequest.of(page, size));
         return result.map(BoardGameDTO::fromEntity);
     }
 }

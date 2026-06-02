@@ -15,6 +15,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 
 import java.util.List;
 
@@ -37,7 +40,7 @@ public class InventoryRecordController {
                             content = @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryRecordDTO.class))))
             }
     )
-    public org.springframework.data.domain.Page<InventoryRecordDTO> listInventory(
+        public Page<InventoryRecordDTO> listInventory(
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "search", required = false) String search,
             @RequestParam(value = "page", defaultValue = "0") int page,
@@ -55,10 +58,10 @@ public class InventoryRecordController {
                                     content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class))))
                     }
             )
-                        public org.springframework.http.ResponseEntity<List<String>> getAvailableCategories() {
+                        public ResponseEntity<List<String>> getAvailableCategories() {
                                 List<String> cats = inventoryRecordService.getAvailableCategories();
-                                return org.springframework.http.ResponseEntity.ok()
-                                                .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofHours(1)).cachePublic())
+                                return ResponseEntity.ok()
+                                                .cacheControl(CacheControl.maxAge(java.time.Duration.ofHours(1)).cachePublic())
                                                 .body(cats);
                         }
 

@@ -12,6 +12,10 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.security.RolesAllowed;
 import java.util.List;
+import java.util.Arrays;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +26,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -53,7 +58,7 @@ public class OrderEntityController {
         @ApiResponse(responseCode = "401", description = "Unauthorized")
     })
     @SecurityRequirement(name = "oauth2")
-    public ResponseEntity<java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>> getMyOrders(@AuthenticationPrincipal Jwt jwt) {
+    public ResponseEntity<List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>> getMyOrders(@AuthenticationPrincipal Jwt jwt) {
         String username = jwt.getClaimAsString("preferred_username");
         return ResponseEntity.ok(orderEntityService.getOrdersForUser(username));
     }
@@ -67,28 +72,28 @@ public class OrderEntityController {
         @ApiResponse(responseCode = "401", description = "Unauthorized")
     })
     @SecurityRequirement(name = "oauth2")
-    public ResponseEntity<org.springframework.data.domain.Page<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>> getAllOrders(
+    public ResponseEntity<Page<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>> getAllOrders(
             @AuthenticationPrincipal Jwt jwt,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String orderId,
-            @org.springframework.web.bind.annotation.RequestParam(required = false) String status,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "25") int size,
-            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "date,desc") String sort
+            @RequestParam(required = false) String orderId,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size,
+            @RequestParam(defaultValue = "date,desc") String sort
     ) {
-        java.util.List<String> statuses = null;
+        List<String> statuses = null;
         if (status != null && !status.isBlank()) {
-            statuses = java.util.Arrays.stream(status.split(","))
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .toList();
+            statuses = Arrays.stream(status.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
         }
 
         String[] sortParts = sort.split(",");
         String sortProp = sortParts.length > 0 ? sortParts[0] : "date";
-        org.springframework.data.domain.Sort.Direction dir = org.springframework.data.domain.Sort.Direction.DESC;
-        if (sortParts.length > 1 && "asc".equalsIgnoreCase(sortParts[1])) dir = org.springframework.data.domain.Sort.Direction.ASC;
+        Sort.Direction dir = Sort.Direction.DESC;
+        if (sortParts.length > 1 && "asc".equalsIgnoreCase(sortParts[1])) dir = Sort.Direction.ASC;
 
-        var pageable = org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.max(1, size), org.springframework.data.domain.Sort.by(dir, sortProp));
+        var pageable = PageRequest.of(Math.max(0, page), Math.max(1, size), Sort.by(dir, sortProp));
 
         var res = orderEntityService.getOrdersPage(orderId, statuses, pageable);
         return ResponseEntity.ok(res);

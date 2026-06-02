@@ -21,6 +21,10 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.CacheManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
+import java.util.ArrayList;
 
 @Service
 @Transactional
@@ -37,7 +41,7 @@ public class OrderEntityService {
     private final UserAccountRepository userAccountRepository;
     private final CacheManager cacheManager;
 
-    private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
+    private static final List<String> ACTIVE_ORDER_STATUSES = List.of("created", "paid", "sent", "delivered", "overdue");
 
     public CreateOrderResponse createOrder(CreateOrderRequest request, String username) {
         try {
@@ -133,15 +137,15 @@ public class OrderEntityService {
         boardGameOrderRepository.save(bgo);
     }
 
-    public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersForUser(String username) {
+    public List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersForUser(String username) {
         var optUser = userAccountRepository.findByUsername(username);
         if (optUser.isEmpty()) {
-            return java.util.List.of();
+            return List.of();
         }
         UserAccount user = optUser.get();
         var orders = orderEntityRepository.findByUser_Id(user.getId());
 
-        var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
+        var result = new ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
         for (var o : orders) {
             result.add(mapToDto(o));
         }
@@ -149,29 +153,29 @@ public class OrderEntityService {
     }
 
     @Cacheable(value = "orders", key = "#statusName")
-    public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersByStatus(String statusName) {
+    public List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersByStatus(String statusName) {
         var orders = orderEntityRepository.findByStatus_Name(statusName);
-        var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
+        var result = new ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
         for (var o : orders) result.add(mapToDto(o));
         return result;
     }
 
     @Cacheable("orders")
-    public java.util.List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getAllOrders() {
-        var orders = new java.util.ArrayList<OrderEntity>();
+    public List<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getAllOrders() {
+        var orders = new ArrayList<OrderEntity>();
         orderEntityRepository.findAll().forEach(orders::add);
-        var result = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
+        var result = new ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderDto>();
         for (var o : orders) result.add(mapToDto(o));
         return result;
     }
 
-    public org.springframework.data.domain.Page<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersPage(String orderId, java.util.List<String> statuses, org.springframework.data.domain.Pageable pageable) {
+    public Page<cz.mendelu.boardow_backend.domain.order.dto.OrderDto> getOrdersPage(String orderId, List<String> statuses, Pageable pageable) {
         // If orderId provided, perform prefix search (allows incremental searching while typing numbers)
         if (orderId != null && !orderId.isBlank()) {
             String prefix = orderId.trim();
             // only digits are useful for id search; if prefix contains non-digits, return empty page
             if (!prefix.chars().allMatch(Character::isDigit)) {
-                return new org.springframework.data.domain.PageImpl<>(java.util.List.of(), pageable, 0);
+                return new PageImpl<>(List.of(), pageable, 0);
             }
             var pageRes = orderEntityRepository.findByOrderIdPrefix(prefix, pageable);
             return pageRes.map(this::mapToDto);
@@ -196,7 +200,7 @@ public class OrderEntityService {
         dto.setUserDisplayName(o.getUser() == null ? null : ((o.getUser().getFirstName() == null ? "" : o.getUser().getFirstName()) + (o.getUser().getLastName() == null ? "" : " " + o.getUser().getLastName())));
 
         var items = boardGameOrderRepository.findByOrder_Id(o.getId());
-        var itemDtos = new java.util.ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto>();
+        var itemDtos = new ArrayList<cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto>();
         for (var bgo : items) {
             var it = new cz.mendelu.boardow_backend.domain.order.dto.OrderItemDetailDto();
             it.setBoardGameId(bgo.getBoardGame() == null ? null : bgo.getBoardGame().getId());

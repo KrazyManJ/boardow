@@ -11,7 +11,7 @@ public class InventoryStockService {
 
     private final BoardGameOrderRepository boardGameOrderRepository;
 
-    private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
+    private static final List<String> ACTIVE_ORDER_STATUSES = List.of("created", "paid", "sent", "delivered", "overdue");
 
     public InventoryStockService(BoardGameOrderRepository boardGameOrderRepository) {
         this.boardGameOrderRepository = boardGameOrderRepository;

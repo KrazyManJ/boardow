@@ -14,6 +14,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
 
 @Slf4j
 @RestController
@@ -70,7 +71,7 @@ public class BoardGameController {
                             content = @Content(schema = @Schema(implementation = BoardGameDTO.class)))
             }
     )
-    public org.springframework.data.domain.Page<BoardGameDTO> searchGames(
+        public Page<BoardGameDTO> searchGames(
             @Parameter(description = "Search query", required = true) @RequestParam("query") String query,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "10") int size

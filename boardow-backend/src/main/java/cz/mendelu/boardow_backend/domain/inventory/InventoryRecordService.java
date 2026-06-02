@@ -15,6 +15,14 @@ import cz.mendelu.boardow_backend.utils.CacheUtils;
 
 import java.util.List;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.ArrayList;
+import java.util.Objects;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
@@ -42,11 +50,11 @@ public class InventoryRecordService {
         this.inventoryStockService = inventoryStockService;
     }
 
-    private static final java.util.List<String> ACTIVE_ORDER_STATUSES = java.util.List.of("created", "paid", "sent", "delivered", "overdue");
+    private static final List<String> ACTIVE_ORDER_STATUSES = List.of("created", "paid", "sent", "delivered", "overdue");
 
-    public org.springframework.data.domain.Page<InventoryRecordDTO> listPage(int page, int size, String category, String search) {
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
-        org.springframework.data.domain.Page<InventoryRecord> result;
+    public Page<InventoryRecordDTO> listPage(int page, int size, String category, String search) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<InventoryRecord> result;
 
         Specification<InventoryRecord> finalSpec = null;
 
@@ -82,8 +90,8 @@ public class InventoryRecordService {
         }
 
         List<InventoryRecord> content = result.getContent();
-        List<Long> ids2 = content.stream().map(r -> r.getBoardGame() == null ? null : r.getBoardGame().getId()).filter(java.util.Objects::nonNull).distinct().toList();
-        java.util.Map<Long, Integer> activeMap2 = inventoryStockService.computeAvailableStockForBoardGameIds(ids2);
+        List<Long> ids2 = content.stream().map(r -> r.getBoardGame() == null ? null : r.getBoardGame().getId()).filter(Objects::nonNull).distinct().toList();
+        Map<Long, Integer> activeMap2 = inventoryStockService.computeAvailableStockForBoardGameIds(ids2);
 
         return result.map(r -> {
             InventoryRecordDTO dto = InventoryRecordDTO.fromEntity(r);
@@ -94,10 +102,10 @@ public class InventoryRecordService {
         });
     }
 
-    @org.springframework.cache.annotation.Cacheable(value = "inventoryCategories")
+    @Cacheable(value = "inventoryCategories")
     public List<String> getAvailableCategories() {
         List<String> raws = inventoryRecordRepository.findDistinctCategoriesRaw();
-        java.util.Set<String> set = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        Set<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (String raw : raws) {
             if (raw == null) continue;
             String[] parts = raw.split(",");
@@ -106,7 +114,7 @@ public class InventoryRecordService {
                 if (!t.isEmpty()) set.add(t);
             }
         }
-        return new java.util.ArrayList<>(set);
+        return new ArrayList<>(set);
     }
 
     @Cacheable(value = "inventoryRecords", key = "#id")
