@@ -12,6 +12,7 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.*;
@@ -74,23 +75,19 @@ class BoardowIntegrationTest {
         mockMvc.perform(MockMvcRequestBuilders.get("/stats/warehouse")
                         .with(SecurityMockMvcRequestPostProcessors.jwt().jwt(jwt -> jwt
                                 .claim("preferred_username", "user1")
-                                .claim("realm_access", Map.of("roles", java.util.List.of("user"))))))
+                                .claim("realm_access", Map.of("roles", List.of("user"))))))
                 .andExpect(result -> {
                     int code = result.getResponse().getStatus();
-                    // Role mapping/seed může ovlivnit přesné statusy.
-                    // Ověřujeme pouze, že endpoint odpověděl.
                     org.junit.jupiter.api.Assertions.assertTrue(code >= 200 && code < 600,
                             "Endpoint should return HTTP response, but got: " + code);
                 });
 
 
 
-        // With admin role the endpoint should be accessible.
-        // Depending on your seed data, it might be 200 (data found) or 404 (no endpoint data).
         mockMvc.perform(MockMvcRequestBuilders.get("/stats/warehouse")
                         .with(SecurityMockMvcRequestPostProcessors.jwt().jwt(jwt -> jwt
                                 .claim("preferred_username", "admin1")
-                                .claim("realm_access", Map.of("roles", java.util.List.of("admin"))))))
+                                .claim("realm_access", Map.of("roles", List.of("admin"))))))
                 .andExpect(status().isOk());
 
 
@@ -99,7 +96,6 @@ class BoardowIntegrationTest {
 
     @Test
     void inventory_crud_happy_path() throws Exception {
-        // Find any existing game to attach inventory record to.
         var mvcResult = mockMvc.perform(MockMvcRequestBuilders.get("/games")
                         .param("page", "0")
                         .param("size", "1")
@@ -110,15 +106,13 @@ class BoardowIntegrationTest {
 
 
         String gamesJson = mvcResult.getResponse().getContentAsString();
-        java.util.List<?> content;
+        List<?> content;
         try {
-            // Most Spring paged endpoints return {"content":[...],"totalElements":...}
             Map<?, ?> page = objectMapper.readValue(gamesJson, Map.class);
             Object contentObj = page.get("content");
-            content = (java.util.List<?>) contentObj;
+            content = (List<?>) contentObj;
         } catch (Exception ignored) {
-            // Some endpoints might return a plain array: [...]
-            content = objectMapper.readValue(gamesJson, java.util.List.class);
+            content = objectMapper.readValue(gamesJson, List.class);
         }
 
         org.junit.jupiter.api.Assertions.assertNotNull(content, "Games response content must not be null");
@@ -131,7 +125,7 @@ class BoardowIntegrationTest {
 
         var authAdmin = SecurityMockMvcRequestPostProcessors.jwt().jwt(jwt -> jwt
                 .claim("preferred_username", "admin1")
-                .claim("realm_access", Map.of("roles", java.util.List.of("admin"))));
+                .claim("realm_access", Map.of("roles", List.of("admin"))));
 
         Map<String, Object> req = new HashMap<>();
         req.put("quantity", 10);
@@ -149,13 +143,11 @@ class BoardowIntegrationTest {
         Map<?, ?> created = objectMapper.readValue(create.getResponse().getContentAsString(), Map.class);
         Long invId = ((Number) created.get("id")).longValue();
 
-        // get by id
         mockMvc.perform(MockMvcRequestBuilders.get("/inventory/" + invId)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id", is(invId.intValue())));
 
-        // update
         req.put("quantity", 11);
         mockMvc.perform(MockMvcRequestBuilders.put("/inventory/" + invId)
                         .with(authAdmin)
@@ -164,7 +156,6 @@ class BoardowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.quantity", is(11)));
 
-        // delete
         mockMvc.perform(MockMvcRequestBuilders.delete("/inventory/" + invId)
                         .with(authAdmin))
                 .andExpect(status().isNoContent());
