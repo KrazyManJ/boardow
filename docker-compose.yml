@@ -47,6 +47,10 @@ services:
       KC_DB_URL: "jdbc:postgresql://postgres-keycloak:5432/keycloak"
       KC_DB_USERNAME: "keycloak"
       KC_DB_PASSWORD: "123"
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_PORT: 8090
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      KC_HTTP_ENABLED: "true"
     command: start-dev
     depends_on:
       postgres-keycloak:
@@ -56,10 +60,60 @@ services:
     volumes:
       - keycloak_data:/opt/keycloak/data
 
+  boardow-backend:
+    build:
+      context: ./boardow-backend
+    container_name: boardow-backend
+    ports:
+      - "8080:8080"
+    environment:
+      - DB_URL=jdbc:postgresql://postgres:5432/postgres
+      - DB_USER=postgres
+      - DB_PASSWORD=123
+      - JWK_SET_URI=http://keycloak:8080/realms/boardow/protocol/openid-connect/certs
+    volumes:
+      - ./boardow-backend:/app
+      - /app/build
+      - gradle_cache:/home/gradle/.gradle
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    networks:
+      - boardow-network
+
+  boardow-frontend:
+    build:
+      context: ./boardow-frontend
+    container_name: boardow-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXT_PUBLIC_KEYCLOAK_CLIENT_ID=boardow-frontend
+      - NEXT_PUBLIC_KEYCLOAK_ISSUER=http://localhost:8090/realms/boardow
+      - KEYCLOAK_CLIENT_ID=boardow-frontend
+      - KEYCLOAK_CLIENT_SECRET=AsFwUc5kf15fIICXdZSl7fKad3OZSXv7
+      - KEYCLOAK_ISSUER=http://localhost:8090/realms/boardow
+      - BACKEND_URL=http://boardow-backend:8080
+    volumes:
+      - ./boardow-frontend:/app
+      - /app/node_modules
+      - /app/.next
+    extra_hosts:
+      - "localhost:host-gateway"
+    depends_on:
+      - keycloak
+      - boardow-backend
+    networks:
+      - boardow-network
+
 volumes:
   postgres_data:
   postgres_keycloak_data:
   keycloak_data:
+  gradle_cache:
 
 networks:
   boardow-network:
