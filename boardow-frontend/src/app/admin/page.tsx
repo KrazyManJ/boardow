@@ -262,7 +262,7 @@ export default function AdminPage() {
       setIsSearching(true);
       try {
         const authHeaders = getAuthHeaders();
-        const response = await fetch(`${BACKEND_URL}/games/search?query=${encodeURIComponent(searchQuery)}`, { signal: controller.signal, headers: { ...authHeaders } });
+        const response = await fetch(`${BACKEND_URL}/games/search?query=${encodeURIComponent(searchQuery)}`, { method: "POST", signal: controller.signal, headers: { ...authHeaders } });
         if (!response.ok) throw new Error(`Search failed (${response.status})`);
         const data = await response.json();
         const searchResults = Array.isArray(data) ? (data as GameSearchResult[]) : Array.isArray((data as { content?: unknown }).content) ? ((data as { content: GameSearchResult[] }).content as GameSearchResult[]) : [];
